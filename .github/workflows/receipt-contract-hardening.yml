@@ -1,0 +1,27 @@
+name: Receipt Contract Hardening
+
+on:
+  push:
+    branches:
+      - hardening/strict-10k-receipt-contract-20261231
+    paths:
+      - verify-ollama-wave.mjs
+      - verify-ollama-wave.test.mjs
+      - .github/workflows/receipt-contract-hardening.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verifier-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check verifier syntax
+        run: node --check verify-ollama-wave.mjs
+      - name: Run receipt contract tests
+        run: node --test verify-ollama-wave.test.mjs
