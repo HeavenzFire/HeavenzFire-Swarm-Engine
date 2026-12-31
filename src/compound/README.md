@@ -62,3 +62,9 @@ Run both contract suites:
 ```sh
 node --experimental-strip-types --test src/compound/equationEvaluator.test.ts src/compound/attractorTopology.test.ts
 ```
+
+## Compound dependency topology
+
+`equationTopology.ts` derives a graph from the formula registry without assigning semantic meanings to symbols. A symbol with one executable producer is a unique dependency; a symbol with multiple producers is marked ambiguous; a symbol whose only producer is symbolic-only is marked blocked; and a symbol with no producer is an external input. No producer is selected by name, agent order, or guesswork.
+
+This exposes the current integration blocker: several output symbols are reused across agents (for example `F`, `C`, `M`, and `T`). The formulas therefore cannot safely be chained as one global namespace until the variable dictionary and agent-scoped binding rules are specified. The topology report makes these ambiguities visible instead of hiding them in runtime routing.
