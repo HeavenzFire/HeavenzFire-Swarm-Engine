@@ -84,15 +84,28 @@ function appendWal(filePath, receipt) {
   finally { fs.closeSync(fd); }
 }
 
+export function normalizeModelDigest(value) {
+  if (typeof value !== 'string') return null;
+  const raw = value.startsWith('sha256:') ? value.slice(7) : value;
+  return /^[a-f0-9]{64}$/i.test(raw) ? 'sha256:' + raw.toLowerCase() : null;
+}
+
 async function modelDigest(fetchImpl) {
   const response = await fetchImpl('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('ollama_tags_http_' + response.status);
   const body = await response.json();
-  const entry = (body.models || []).find((item) => item.name === MODEL || item.name === MODEL + ':latest');
-  if (!entry || typeof entry.digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(entry.digest)) {
-    throw new Error('gemma_model_or_digest_not_verified');
+  const models = Array.isArray(body.models) ? body.models : [];
+  const entry = models.find((item) => item.name === MODEL);
+  const normalized = normalizeModelDigest(entry?.digest);
+  if (!entry || !normalized) {
+    const observed = models.map((item) => ({
+      name: item.name,
+      digest_length: typeof item.digest === 'string' ? item.digest.length : null,
+      digest_prefix: typeof item.digest === 'string' ? item.digest.slice(0, 7) : null
+    }));
+    throw new Error('gemma_model_or_digest_not_verified:' + JSON.stringify(observed));
   }
-  return entry.digest;
+  return normalized;
 }
 
 export async function runShard({
