@@ -70,9 +70,20 @@ test('the only configured inference route is local Ollama Gemma 3 1B', () => {
   assert.equal(ROUTE, 'http://127.0.0.1:11434/api/generate');
 });
 
-test('task identities remain distinct across the 144, 1000 and 10000 stages', () => {
-  const ids = [100, 144, 1000, 10000].map((wave) => makeTask('run-123', wave, 1).taskId);
-  assert.equal(new Set(ids).size, 3);
+test('task identities remain distinct across the 100, 144, 1000 and 10000 stages', () => {
+  const expectedWaves = [100, 144, 1000, 10000];
+  const expectedStageCount = 4;
+  const tasks = expectedWaves.map((wave) => makeTask('run-123', wave, 1));
+  const ids = tasks.map((task) => task.taskId);
+  const agentIds = tasks.map((task) => task.agentId);
+
+  assert.equal(ids.length, expectedStageCount, `generated task IDs: ${JSON.stringify(ids)}`);
+  assert.equal(new Set(ids).size, expectedStageCount, `task ID collision: ${JSON.stringify(ids)}`);
+  assert.equal(agentIds.length, expectedStageCount, `generated agent IDs: ${JSON.stringify(agentIds)}`);
+  assert.equal(new Set(agentIds).size, expectedStageCount, `agent ID collision: ${JSON.stringify(agentIds)}`);
+  for (const wave of expectedWaves) {
+    assert.ok(ids.some((id) => id.includes(`-w${wave}-`)), `missing wave identity ${wave}: ${JSON.stringify(ids)}`);
+  }
 });
 
 test('independent wave verifier accepts 144 real-format Gemma receipts and measures six-way overlap', () => {
