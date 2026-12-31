@@ -307,7 +307,7 @@ export async function runShard({
     if (!success) {
       failedTasks.set(task.taskId, {
         task_id: task.taskId, agent_id: task.agentId, run_id: runId,
-        wave, shard_id: shard, model: MODEL, model_digest: digest,
+        wave, shard_id: shard, task_type: task.domain, model: MODEL, model_digest: digest,
         provider_route: ROUTE, attempts: maxAttempts, last_error: lastError,
         status: 'dlq', gemini_calls: 0, paid_calls: 0,
         updated_at: new Date().toISOString()
@@ -341,7 +341,7 @@ export async function runShard({
     inference_count: inferenceReceipts.length, receipt_count: finalWal.receipts.length,
     actual_concurrency: 1, started_at: started, ended_at: ended,
     total_ms: totalMs, tasks_per_second: completedCount / (totalMs / 1000),
-    p50_latency_ms: percentile(0.50), p95_latency_ms: percentile(0.95),
+    p50_latency_ms: percentile(0.50), p95_latency_ms: percentile(0.95), p99_latency_ms: percentile(0.99),
     gemini_calls: 0, paid_calls: 0,
     receipts_sha256: sha256(fs.readFileSync(walPath, 'utf8')),
     checkpoint_sha256: fs.existsSync(checkpointPath) ? sha256(fs.readFileSync(checkpointPath, 'utf8')) : null
