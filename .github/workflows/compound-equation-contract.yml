@@ -1,0 +1,34 @@
+name: Compound Swarm Equation Contracts
+
+on:
+  push:
+    branches:
+      - feat/compound-swarm-equation-registry-20261231
+    paths:
+      - src/compound/**
+      - .github/workflows/compound-equation-contract.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/compound/**
+      - .github/workflows/compound-equation-contract.yml
+
+permissions:
+  contents: read
+
+jobs:
+  equation-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check TypeScript source syntax
+        run: |
+          node --experimental-strip-types --check src/compound/equationRegistry.ts
+          node --experimental-strip-types --check src/compound/equationEvaluator.ts
+      - name: Run deterministic equation contract tests
+        run: node --experimental-strip-types --test src/compound/equationEvaluator.test.ts
