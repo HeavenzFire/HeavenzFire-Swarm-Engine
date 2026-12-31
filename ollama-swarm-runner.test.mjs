@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest
+  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest, MODEL, ROUTE
 } from './ollama-swarm-runner.mjs';
 
 test('task identities and contexts are unique and deterministic', () => {
@@ -62,4 +62,9 @@ test('Ollama model digest accepts raw and sha256-prefixed registry forms', () =>
   assert.equal(normalizeModelDigest(raw), 'sha256:' + raw);
   assert.equal(normalizeModelDigest('sha256:' + raw), 'sha256:' + raw);
   assert.equal(normalizeModelDigest('not-a-digest'), null);
+});
+
+test('the only configured inference route is local Ollama Gemma 3 1B', () => {
+  assert.equal(MODEL, 'gemma3:1b');
+  assert.equal(ROUTE, 'http://127.0.0.1:11434/api/generate');
 });
