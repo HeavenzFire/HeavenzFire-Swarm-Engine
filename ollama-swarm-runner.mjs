@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 
 export const MODEL = 'gemma3:1b';
 export const ROUTE = 'http://127.0.0.1:11434/api/generate';
+export const MAX_OUTPUT_TOKENS = 384;
 const DOMAINS = ['classification', 'extraction', 'verification', 'summarization', 'triage'];
 
 export function sha256(value) {
@@ -22,7 +23,7 @@ export function makeTask(runId, wave, sequence) {
   return {
     runId, wave, sequence, taskId, agentId, domain, context, contextSha256,
     challenge, expectedOutput: JSON.stringify(expected),
-    prompt: `You are executing one isolated verification task. Do not use prior tasks or shared context. Context: ${context}. Return a JSON object with exactly these four string fields and values: task_id=${taskId}, agent_id=${agentId}, challenge=${challenge}, context_sha256=${contextSha256}. No markdown, no extra keys, no commentary.`
+    prompt: `You are executing one isolated verification task. Do not use prior tasks or shared context. Context: ${context}. Return one compact JSON object with exactly these four string fields and values: task_id=${taskId}, agent_id=${agentId}, challenge=${challenge}, context_sha256=${contextSha256}. No markdown, no extra keys, no commentary.`
   };
 }
 
@@ -164,7 +165,7 @@ export async function runShard({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             model: MODEL, prompt: task.prompt, format: 'json', stream: false,
-            options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 128 }
+            options: { temperature: 0, seed: task.sequence, num_ctx: 1024, num_predict: MAX_OUTPUT_TOKENS }
           }),
           signal: AbortSignal.timeout(60000)
         });
