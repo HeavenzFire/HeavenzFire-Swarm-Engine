@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { verifyWave } from './verify-ollama-wave.mjs';
+import { verifyWave, makeExpectedTask, verifyAnswer } from './verify-ollama-wave.mjs';
 import {
   makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest, MODEL, ROUTE
 } from './ollama-swarm-runner.mjs';
@@ -15,6 +15,20 @@ test('task identities and contexts are unique and deterministic', () => {
   assert.notEqual(a.agentId, b.agentId);
   assert.notEqual(a.contextSha256, b.contextSha256);
   assert.deepEqual(makeTask('run-123', 144, 1), a);
+});
+
+test('independent verifier regenerates identical task vectors without importing the runner', () => {
+  for (const wave of [100, 144, 1000, 10000]) {
+    for (let sequence = 1; sequence <= 100; sequence += 1) {
+      const generated = makeTask('run-crosscheck', wave, sequence);
+      const independent = makeExpectedTask('run-crosscheck', wave, sequence);
+      assert.deepEqual({
+        taskId: generated.taskId, agentId: generated.agentId, domain: generated.domain,
+        context: generated.context, contextSha256: generated.contextSha256,
+        expectedAnswer: generated.expectedAnswer, expectedOutput: generated.expectedOutput
+      }, independent, `runner/verifier drift at wave=${wave} sequence=${sequence}`);
+    }
+  }
 });
 
 test('task generator produces ten deterministic problem types with independently known answers', () => {
@@ -37,13 +51,26 @@ test('task generator produces ten deterministic problem types with independently
   assert.equal(time.expectedAnswer, String(time.problemData.minutes * 60));
 });
 
-test('exact output check accepts only the task-specific answer and rejects hash echo', () => {
-  const task = makeTask('run-123', 144, 1);
-  assert.equal(exactOutputCheck(task.expectedOutput, task), true);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'wrong' }), task), false);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: task.expectedAnswer, extra: 'x' }), task), false);
-  assert.equal(exactOutputCheck(JSON.stringify({ result: task.challenge.slice(0, 8) }), task), false);
-  assert.equal(exactOutputCheck('not-json', task), false);
+test('answer checking normalizes only categorical case and ordering whitespace', () => {
+  const addition = makeTask('run-123', 100, 1);
+  assert.equal(exactOutputCheck(addition.expectedOutput, addition), true);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'wrong' }), addition), false);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: addition.expectedAnswer, extra: 'x' }), addition), false);
+  assert.equal(exactOutputCheck(JSON.stringify({ result: addition.challenge.slice(0, 8) }), addition), false);
+  assert.equal(exactOutputCheck('not-json', addition), false);
+
+  const triage = makeTask('run-123', 100, 5);
+  const independentTriage = makeExpectedTask('run-123', 100, 5);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'HIGH' }), triage), true);
+  assert.equal(verifyAnswer(JSON.stringify({ answer: 'HIGH' }), independentTriage), true);
+
+  const ordering = makeTask('run-123', 100, 3);
+  const independentOrdering = makeExpectedTask('run-123', 100, 3);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: ordering.expectedAnswer.replace(',', ', ') }), ordering), true);
+  assert.equal(verifyAnswer(JSON.stringify({ answer: ordering.expectedAnswer.replace(',', ', ') }), independentOrdering), true);
+
+  const lowercase = makeTask('run-123', 100, 7);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: lowercase.expectedAnswer.toUpperCase() }), lowercase), false);
 });
 
 test('receipt hash chain rejects tampering and wrong predecessor', () => {
@@ -77,8 +104,11 @@ test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   assert.match(workflow, /1000/);
   assert.match(workflow, /10000/);
   assert.doesNotMatch(workflow, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|GOOGLE_API_KEY|llama\.cpp|llamacpp/i);
+  assert.match(workflow, /shard_count: 1/);
   assert.match(workflow, /shard_count: 4/);
   assert.match(workflow, /shard_count: 40/);
+  assert.match(workflow, /max-parallel: 1/);
+  assert.match(workflow, /max-parallel: 4/);
   assert.match(workflow, /max-parallel: 20/);
   assert.match(workflow, /fail-fast: false/);
   const shardWorkflow = fs.readFileSync(new URL('./.github/workflows/ollama-swarm-shard.yml', import.meta.url), 'utf8');
@@ -144,7 +174,7 @@ test('independent wave verifier accepts 144 task-answer receipts in one shard', 
         task_type: task.domain,
         output: task.expectedOutput, output_sha256: sha256(task.expectedOutput),
         expected_output: task.expectedOutput, exact_output_check: true,
-        quality_check: 'task-specific-exact-answer', attempt: 1,
+        quality_check: 'task-specific-answer-check', attempt: 1,
         gemini_calls: 0, paid_calls: 0, error: null
       }, previous);
       receipts.push(receipt);
