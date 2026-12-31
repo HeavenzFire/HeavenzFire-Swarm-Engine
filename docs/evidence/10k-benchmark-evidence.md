@@ -82,7 +82,7 @@ The workload is a deterministic synthetic task mix (field extraction, lowercase 
 
 ## Strict verification status
 
-**<badge> VERIFIED: full persisted-evidence replay passed </badge>**
+****VERIFIED — full persisted-evidence replay passed.****
 
 The branch `hardening/strict-10k-receipt-contract-20261231` contains the strict verifier and six adversarial contract tests.
 
