@@ -17,60 +17,71 @@ test('task identities and contexts are unique and deterministic', () => {
   assert.deepEqual(makeTask('run-123', 144, 1), a);
 });
 
-test('independent verifier regenerates identical task vectors without importing the runner', () => {
+test('independent verifier regenerates identical shard-aware task vectors without importing the runner', () => {
+  const shardCounts = { 100: 1, 144: 1, 1000: 4, 10000: 40 };
   for (const wave of [100, 144, 1000, 10000]) {
+    const shardCount = shardCounts[wave];
     for (let sequence = 1; sequence <= 100; sequence += 1) {
-      const generated = makeTask('run-crosscheck', wave, sequence);
-      const independent = makeExpectedTask('run-crosscheck', wave, sequence);
+      const generated = makeTask('run-crosscheck', wave, sequence, shardCount);
+      const independent = makeExpectedTask('run-crosscheck', wave, sequence, shardCount);
       assert.deepEqual({
         taskId: generated.taskId, agentId: generated.agentId, domain: generated.domain,
         context: generated.context, contextSha256: generated.contextSha256,
         expectedAnswer: generated.expectedAnswer, expectedOutput: generated.expectedOutput
-      }, independent, `runner/verifier drift at wave=${wave} sequence=${sequence}`);
+      }, independent, `runner/verifier drift at wave=${wave} shardCount=${shardCount} sequence=${sequence}`);
     }
   }
+  const verifierSource = fs.readFileSync(new URL('./verify-ollama-wave.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(verifierSource, /from ['"]\.\/ollama-swarm-runner\.mjs['"]/);
 });
 
-test('task generator produces ten deterministic problem types with independently known answers', () => {
+test('task generator creates ten deterministic ETL and transformation task types', () => {
   const tasks = Array.from({ length: 10 }, (_, index) => makeTask('run-123', 100, index + 1));
   assert.equal(new Set(tasks.map(task => task.domain)).size, 10);
   assert.deepEqual(tasks.map(task => task.domain), [
-    'addition', 'parity', 'ordering', 'extraction', 'triage',
-    'comparison', 'lowercase', 'multiplication', 'time_conversion', 'incident_classification'
+    'extract_ticket', 'extract_status', 'extract_owner', 'extract_region',
+    'extract_priority', 'extract_service', 'extract_queue', 'extract_environment',
+    'lowercase', 'multiplication'
   ]);
   for (const task of tasks) {
     assert.equal(JSON.parse(task.expectedOutput).answer, task.expectedAnswer);
     assert.match(task.prompt, /Return exactly one JSON object/);
     assert.equal(task.prompt.includes(task.expectedOutput), false);
   }
-  const add = tasks[0];
-  assert.equal(add.expectedAnswer, String(add.problemData.a + add.problemData.b));
-  const sort = tasks[2];
-  assert.equal(sort.expectedAnswer, [...sort.problemData.values].sort((a, b) => a - b).join(','));
-  const time = tasks[8];
-  assert.equal(time.expectedAnswer, String(time.problemData.minutes * 60));
+  for (const task of tasks.slice(0, 8)) {
+    assert.equal(task.expectedAnswer, task.problemData.record[task.problemData.field]);
+  }
+  const lower = tasks[8];
+  assert.equal(lower.expectedAnswer, lower.problemData.token.toLowerCase());
+  const multiply = tasks[9];
+  assert.equal(multiply.expectedAnswer, String(multiply.problemData.a * multiply.problemData.b));
 });
 
-test('answer checking normalizes only categorical case and ordering whitespace', () => {
-  const addition = makeTask('run-123', 100, 1);
-  assert.equal(exactOutputCheck(addition.expectedOutput, addition), true);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'wrong' }), addition), false);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: addition.expectedAnswer, extra: 'x' }), addition), false);
-  assert.equal(exactOutputCheck(JSON.stringify({ result: addition.challenge.slice(0, 8) }), addition), false);
-  assert.equal(exactOutputCheck('not-json', addition), false);
+test('every shard in 1000 and 10000 receives all ten task types evenly', () => {
+  for (const [wave, shardCount] of [[1000, 4], [10000, 40]]) {
+    for (let shard = 0; shard < shardCount; shard += 1) {
+      const counts = {};
+      for (let sequence = shard + 1; sequence <= wave; sequence += shardCount) {
+        const task = makeTask('run-shard-balance', wave, sequence, shardCount);
+        counts[task.domain] = (counts[task.domain] || 0) + 1;
+      }
+      assert.equal(Object.keys(counts).length, 10, `wave=${wave} shard=${shard}`);
+      assert.deepEqual(Object.values(counts).sort((a, b) => a - b), Array(10).fill(25));
+    }
+  }
+});
 
-  const triage = makeTask('run-123', 100, 5);
-  const independentTriage = makeExpectedTask('run-123', 100, 5);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: triage.expectedAnswer.toUpperCase() }), triage), true);
-  assert.equal(verifyAnswer(JSON.stringify({ answer: independentTriage.expectedAnswer.toUpperCase() }), independentTriage), true);
+test('answer check requires exact task value and rejects altered case', () => {
+  const extraction = makeTask('run-123', 100, 2);
+  assert.equal(exactOutputCheck(extraction.expectedOutput, extraction), true);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'wrong' }), extraction), false);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: extraction.expectedAnswer, extra: 'x' }), extraction), false);
+  assert.equal(exactOutputCheck('not-json', extraction), false);
 
-  const ordering = makeTask('run-123', 100, 3);
-  const independentOrdering = makeExpectedTask('run-123', 100, 3);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: ordering.expectedAnswer.replace(',', ', ') }), ordering), true);
-  assert.equal(verifyAnswer(JSON.stringify({ answer: ordering.expectedAnswer.replace(',', ', ') }), independentOrdering), true);
-
-  const lowercase = makeTask('run-123', 100, 7);
+  const lowercase = makeTask('run-123', 100, 9);
+  const independentLowercase = makeExpectedTask('run-123', 100, 9);
   assert.equal(exactOutputCheck(JSON.stringify({ answer: lowercase.expectedAnswer.toUpperCase() }), lowercase), false);
+  assert.equal(verifyAnswer(JSON.stringify({ answer: independentLowercase.expectedAnswer }), independentLowercase), true);
 });
 
 test('receipt hash chain rejects tampering and wrong predecessor', () => {
@@ -158,7 +169,7 @@ test('independent wave verifier accepts 144 task-answer receipts in one shard', 
     let previous = null;
     const completed = [];
     for (let sequence = shard + 1; sequence <= wave; sequence += shardCount) {
-      const task = makeTask(runId, wave, sequence);
+      const task = makeTask(runId, wave, sequence, shardCount);
       const layer = Math.floor((sequence - 1) / shardCount);
       const start = new Date(base + layer * 1000).toISOString();
       const end = new Date(base + layer * 1000 + 500).toISOString();
