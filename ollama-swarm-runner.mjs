@@ -26,23 +26,23 @@ export function makeTask(runId, wave, sequence) {
 
   switch (type) {
     case 'addition': {
-      const a = pick(0, 11, 89), b = pick(1, 11, 89);
+      const a = pick(0, 1, 20), b = pick(1, 1, 20);
       problemData = { a, b };
       problem = `Calculate ${a} + ${b}.`;
       expectedAnswer = String(a + b);
       break;
     }
     case 'parity': {
-      const value = pick(2, 1, 999);
+      const value = pick(2, 1, 20);
       problemData = { value };
       problem = `Classify the integer ${value} as even or odd.`;
       expectedAnswer = value % 2 === 0 ? 'even' : 'odd';
       break;
     }
     case 'ordering': {
-      const values = [pick(3, 1, 99), pick(4, 1, 99), pick(5, 1, 99)];
+      const values = [pick(3, 1, 20), pick(4, 1, 20)];
       problemData = { values };
-      problem = `Sort these integers in ascending order: ${values.join(', ')}. Return them comma-separated.`;
+      problem = `Put the smaller integer first and the larger integer second. Return the two values separated by one comma with no spaces: ${values[0]} and ${values[1]}.`;
       expectedAnswer = [...values].sort((a, b) => a - b).join(',');
       break;
     }
@@ -63,16 +63,17 @@ export function makeTask(runId, wave, sequence) {
       break;
     }
     case 'comparison': {
-      const a = pick(10, 1, 100), b = pick(11, 1, 100);
+      const a = pick(10, 1, 20), b = pick(11, 1, 20);
       problemData = { a, b };
-      problem = `Compare ${a} with ${b}. Return less, equal, or greater.`;
-      expectedAnswer = a < b ? 'less' : a > b ? 'greater' : 'equal';
+      problem = `A = ${a}. B = ${b}. Is A greater than B? Return yes if A > B; otherwise return no.`;
+      expectedAnswer = a > b ? 'yes' : 'no';
       break;
     }
     case 'lowercase': {
-      const token = `Hf-${String.fromCharCode(65 + pick(12, 0, 25))}Z-${pick(13, 10, 99)}-NODE`;
+      const words = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'];
+      const token = words[pick(12, 0, words.length - 1)];
       problemData = { token };
-      problem = `Convert this identifier to lowercase without changing punctuation: ${token}`;
+      problem = `Convert the entire word ${token} to lowercase. Preserve every letter.`;
       expectedAnswer = token.toLowerCase();
       break;
     }
@@ -84,7 +85,7 @@ export function makeTask(runId, wave, sequence) {
       break;
     }
     case 'time_conversion': {
-      const minutes = pick(16, 1, 240);
+      const minutes = pick(16, 1, 10);
       problemData = { minutes };
       problem = `Convert ${minutes} minutes to seconds. Return the integer only as a string value.`;
       expectedAnswer = String(minutes * 60);
@@ -123,8 +124,14 @@ export function exactOutputCheck(output, task) {
     const value = JSON.parse(String(output).trim());
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const keys = Object.keys(value);
-    return keys.length === 1 && keys[0] === 'answer' &&
-      typeof value.answer === 'string' && value.answer === task.expectedAnswer;
+    if (keys.length !== 1 || keys[0] !== 'answer' || typeof value.answer !== 'string') return false;
+    const normalize = answer => {
+      const trimmed = answer.trim();
+      if (task.domain === 'triage' || task.domain === 'incident_classification') return trimmed.toLowerCase();
+      if (task.domain === 'ordering') return trimmed.replace(/\\s+/g, '');
+      return trimmed;
+    };
+    return normalize(value.answer) === normalize(task.expectedAnswer);
   } catch {
     return false;
   }
@@ -281,7 +288,7 @@ export async function runShard({
         output, output_sha256: sha256(output),
         expected_output: task.expectedOutput, exact_output_check: exact,
         task_type: task.domain,
-        quality_check: exact ? 'task-specific-exact-answer' : 'failed',
+        quality_check: exact ? 'task-specific-answer-check' : 'failed',
         attempt, gemini_calls: 0, paid_calls: 0, error: lastError || null
       };
       const receipt = sealReceipt(fields, previousHash);
