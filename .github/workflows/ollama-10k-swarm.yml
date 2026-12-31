@@ -243,41 +243,63 @@ jobs:
           }
           walk(root);
           const waves = {};
-          let receiptCount=0, inferenceCount=0, completed=0, failed=0, dlq=0;
-          const latencies=[], intervals=[], digests=new Set();
+          let receiptCount=0, inferenceCount=0, failedAttempts=0, dlq=0;
+          const latencies=[], intervals=[], shardIntervals=[], digests=new Set();
+          const attemptedIds=new Set(), completedIds=new Set(), receiptFiles=[], checkpointFiles=[];
           for(const file of files) {
-            const lines=fs.readFileSync(file,'utf8').split(/\r?\n/).filter(Boolean);
-            let prev=null;
+            const raw=fs.readFileSync(file,'utf8');
+            const lines=raw.split(/\r?\n/).filter(Boolean);
+            let prev=null, shardStart=Infinity, shardEnd=0;
             for(const line of lines) {
               const r=JSON.parse(line);
               const {receipt_sha256,...unsigned}=r;
               const hash=crypto.createHash('sha256').update(JSON.stringify(unsigned)).digest('hex');
               if(hash!==receipt_sha256 || r.previous_receipt_sha256!==prev) throw new Error('receipt_chain_invalid:'+file);
-              prev=receipt_sha256; receiptCount++;
-              const w=String(r.wave); waves[w]??={receipts:0,inferences:0,completed:new Set()};
-              waves[w].receipts++;
-              if(r.model!=='gemma3:1b' || r.gemini_calls!==0 || r.paid_calls!==0 || !r.provider_route.includes('127.0.0.1:11434')) throw new Error('provider_contract_invalid');
+              prev=receipt_sha256; receiptCount++; attemptedIds.add(r.task_id);
+              const w=String(r.wave); waves[w]??={receipts:0,inferences:0,attempted:new Set(),completed:new Set()};
+              waves[w].receipts++; waves[w].attempted.add(r.task_id);
+              if(r.model!=='gemma3:1b' || r.gemini_calls!==0 || r.paid_calls!==0 || r.provider_route!=='http://127.0.0.1:11434/api/generate') throw new Error('provider_contract_invalid');
+              if(!/^sha256:[a-f0-9]{64}$/.test(r.model_digest)) throw new Error('model_digest_invalid');
               digests.add(r.model_digest);
-              if(r.inference_executed) { inferenceCount++; waves[w].inferences++; latencies.push(r.latency_ms); intervals.push([Date.parse(r.start_at),Date.parse(r.end_at)]); }
-              if(r.status==='completed' && r.exact_output_check) { completed++; waves[w].completed.add(r.task_id); }
-              if(r.status==='failed') failed++;
+              if(r.inference_executed) {
+                inferenceCount++; waves[w].inferences++; latencies.push(r.latency_ms);
+                const s=Date.parse(r.start_at), e=Date.parse(r.end_at);
+                if(!Number.isFinite(s)||!Number.isFinite(e)||e<s) throw new Error('inference_time_invalid');
+                intervals.push([s,e]); shardStart=Math.min(shardStart,s); shardEnd=Math.max(shardEnd,e);
+              }
+              if(r.status==='completed' && r.exact_output_check) { completedIds.add(r.task_id); waves[w].completed.add(r.task_id); }
+              if(r.status==='failed') failedAttempts++;
             }
-          }
-          for(const file of files) {
-            const dir=path.dirname(file), dlqPath=path.join(dir,'dlq.jsonl');
+            if(shardStart<Infinity) shardIntervals.push([shardStart,shardEnd]);
+            receiptFiles.push({path:path.relative(root,file),sha256:crypto.createHash('sha256').update(raw).digest('hex'),receipt_count:lines.length});
+            const checkpointPath=path.join(path.dirname(file),'checkpoint.json');
+            if(fs.existsSync(checkpointPath)) {
+              const bytes=fs.readFileSync(checkpointPath);
+              checkpointFiles.push({path:path.relative(root,checkpointPath),sha256:crypto.createHash('sha256').update(bytes).digest('hex')});
+            }
+            const dlqPath=path.join(path.dirname(file),'dlq.jsonl');
             if(fs.existsSync(dlqPath)) dlq+=fs.readFileSync(dlqPath,'utf8').split(/\r?\n/).filter(Boolean).length;
           }
           const sorted=[...latencies].sort((a,b)=>a-b);
           const pct=p=>sorted.length?sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]:null;
-          const events=intervals.flatMap(([s,e])=>[[s,1],[e,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-          let active=0,maxConcurrent=0; for(const [,d] of events){active+=d;maxConcurrent=Math.max(maxConcurrent,active);}
+          const overlap=items=>{
+            const events=items.flatMap(([s,e])=>[[s,1],[e,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+            let active=0,max=0; for(const [,d] of events){active+=d;max=Math.max(max,active);} return max;
+          };
+          const first=intervals.length?Math.min(...intervals.map(x=>x[0])):null;
+          const last=intervals.length?Math.max(...intervals.map(x=>x[1])):null;
+          const totalMs=first!==null?last-first:null;
           const summary={schema:'heavenzfire.ollama-network-summary.v1',logical_run_id:process.env.LOGICAL_RUN_ID,
             github_run_id:process.env.GITHUB_RUN_ID,source_commit:process.env.GITHUB_SHA,
-            shard_branches:files.length,receipt_count:receiptCount,inference_count:inferenceCount,
-            completed_receipt_count:completed,failed_attempt_receipt_count:failed,dlq_count:dlq,
-            actual_concurrent_inference:maxConcurrent,p50_latency_ms:pct(.5),p95_latency_ms:pct(.95),
-            model:'gemma3:1b',model_digests:[...digests],gemini_calls:0,paid_calls:0,waves:{}};
-          for(const [wave,data] of Object.entries(waves)) summary.waves[wave]={receipts:data.receipts,inferences:data.inferences,completed_tasks:data.completed.size};
+            shard_receipt_files:receiptFiles.length,receipt_count:receiptCount,inference_count:inferenceCount,
+            attempted_task_count:attemptedIds.size,completed_task_count:completedIds.size,
+            failed_attempt_receipt_count:failedAttempts,dlq_count:dlq,
+            actual_concurrent_inference:overlap(intervals),actual_concurrent_shards:overlap(shardIntervals),
+            total_ms:totalMs,tasks_per_second:totalMs>0?completedIds.size/(totalMs/1000):0,
+            p50_latency_ms:pct(.5),p95_latency_ms:pct(.95),
+            model:'gemma3:1b',model_digests:[...digests],gemini_calls:0,paid_calls:0,
+            checkpoint_count:checkpointFiles.length,receipt_files:receiptFiles,checkpoint_files:checkpointFiles,waves:{}};
+          for(const [wave,data] of Object.entries(waves)) summary.waves[wave]={receipts:data.receipts,inferences:data.inferences,attempted_tasks:data.attempted.size,completed_tasks:data.completed.size};
           fs.writeFileSync(path.join(root,'network-summary.json'),JSON.stringify(summary,null,2)+'\n');
           console.log(JSON.stringify(summary));
           NODE
