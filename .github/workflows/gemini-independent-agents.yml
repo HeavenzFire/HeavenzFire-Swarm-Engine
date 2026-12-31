@@ -96,7 +96,7 @@ jobs:
         env:
           SHARD_COUNT: ${{ inputs.shard_count || 1 }}
         run: |
-          node -e "const n=Number(process.env.SHARD_COUNT);if(!Number.isInteger(n)||n<1||n>256)process.exit(2);require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'value='+JSON.stringify({shard:Array.from({length:n},(_,i)=>i)})+'\\n')"
+          node -e "const n=Number(process.env.SHARD_COUNT);if(!Number.isInteger(n)||n<1||n>256)process.exit(2);require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'value='+JSON.stringify({shard:Array.from({length:n},(_,i)=>i)})+'\n')"
       - name: Existing orchestration tests
         run: node --experimental-strip-types --test src/engine/*.test.ts
       - name: DevPlugin contracts
