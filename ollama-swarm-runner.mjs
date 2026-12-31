@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 
 export const MODEL = 'gemma3:1b';
 export const ROUTE = 'http://127.0.0.1:11434/api/generate';
+// The four-field JSON response was truncated at 128 tokens in the hosted-runner trial.
 export const MAX_OUTPUT_TOKENS = 384;
 const DOMAINS = ['classification', 'extraction', 'verification', 'summarization', 'triage'];
 
