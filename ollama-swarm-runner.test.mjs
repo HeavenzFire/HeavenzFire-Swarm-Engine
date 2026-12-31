@@ -121,6 +121,17 @@ test('1000 wave is pinned to the independently verified 144-task gate run', () =
   assert.doesNotMatch(workflow, /format\('run-\{0\}', env\.PERFECTION_144_RUN_ID\)/);
 });
 
+test('10000 wave is pinned to verified 100 and 1000 gates with 40 shards', () => {
+  const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /PERFECTION_RUN_ID: '53027152035'/);
+  assert.match(workflow, /PERFECTION_144_RUN_ID: '53027978025'/);
+  assert.match(workflow, /PERFECTION_1000_RUN_ID: '53028855364'/);
+  assert.match(workflow, /needs\.gate1000\.result == 'success'/);
+  assert.doesNotMatch(workflow, /format\('run-\{0\}', env\.PERFECTION_1000_RUN_ID\)/);
+  assert.match(workflow, /max-parallel: 20/);
+  assert.match(workflow, /shard: \[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39\]/);
+});
+
 test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
   assert.match(workflow, /runs-on:\s*ubuntu-latest/);
