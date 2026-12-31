@@ -5,7 +5,10 @@ import { performance } from 'node:perf_hooks';
 
 export const MODEL = 'gemma3:1b';
 export const ROUTE = 'http://127.0.0.1:11434/api/generate';
-const DOMAINS = ['classification', 'extraction', 'verification', 'summarization', 'triage'];
+const TASK_TYPES = [
+  'addition', 'parity', 'ordering', 'extraction', 'triage',
+  'comparison', 'lowercase', 'multiplication', 'time_conversion', 'incident_classification'
+];
 
 export function sha256(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -14,29 +17,114 @@ export function sha256(value) {
 export function makeTask(runId, wave, sequence) {
   const taskId = `hf-${runId}-w${wave}-t${String(sequence).padStart(5, '0')}`;
   const agentId = `agent-${runId}-w${wave}-${String(sequence).padStart(5, '0')}`;
-  const domain = DOMAINS[(sequence - 1) % DOMAINS.length];
-  const context = `Independent task ${sequence} in wave ${wave}; domain=${domain}; scope=${sha256(taskId + '|' + domain).slice(0, 20)}`;
+  const seed = Buffer.from(sha256(`${runId}|${wave}|${sequence}`), 'hex');
+  const pick = (index, min, max) => min + (seed[index] % (max - min + 1));
+  const type = TASK_TYPES[(sequence - 1) % TASK_TYPES.length];
+  let problem;
+  let expectedAnswer;
+  let problemData;
+
+  switch (type) {
+    case 'addition': {
+      const a = pick(0, 11, 89), b = pick(1, 11, 89);
+      problemData = { a, b };
+      problem = `Calculate ${a} + ${b}.`;
+      expectedAnswer = String(a + b);
+      break;
+    }
+    case 'parity': {
+      const value = pick(2, 1, 999);
+      problemData = { value };
+      problem = `Classify the integer ${value} as even or odd.`;
+      expectedAnswer = value % 2 === 0 ? 'even' : 'odd';
+      break;
+    }
+    case 'ordering': {
+      const values = [pick(3, 1, 99), pick(4, 1, 99), pick(5, 1, 99)];
+      problemData = { values };
+      problem = `Sort these integers in ascending order: ${values.join(', ')}. Return them comma-separated.`;
+      expectedAnswer = [...values].sort((a, b) => a - b).join(',');
+      break;
+    }
+    case 'extraction': {
+      const statuses = ['active', 'paused', 'pending', 'closed'];
+      const status = statuses[pick(6, 0, statuses.length - 1)];
+      const record = `ticket=HF-${pick(7, 1000, 9999)}; owner=worker-${pick(8, 1, 48)}; status=${status}; region=west`;
+      problemData = { record, status };
+      problem = `Extract the status value from this record: ${record}`;
+      expectedAnswer = status;
+      break;
+    }
+    case 'triage': {
+      const score = pick(9, 1, 10);
+      problemData = { score };
+      problem = `Triage severity score ${score}: scores 1-3 are low, 4-7 are medium, and 8-10 are high. Return the label.`;
+      expectedAnswer = score <= 3 ? 'low' : score <= 7 ? 'medium' : 'high';
+      break;
+    }
+    case 'comparison': {
+      const a = pick(10, 1, 100), b = pick(11, 1, 100);
+      problemData = { a, b };
+      problem = `Compare ${a} with ${b}. Return less, equal, or greater.`;
+      expectedAnswer = a < b ? 'less' : a > b ? 'greater' : 'equal';
+      break;
+    }
+    case 'lowercase': {
+      const token = `Hf-${String.fromCharCode(65 + pick(12, 0, 25))}Z-${pick(13, 10, 99)}-NODE`;
+      problemData = { token };
+      problem = `Convert this identifier to lowercase without changing punctuation: ${token}`;
+      expectedAnswer = token.toLowerCase();
+      break;
+    }
+    case 'multiplication': {
+      const a = pick(14, 2, 12), b = pick(15, 2, 12);
+      problemData = { a, b };
+      problem = `Calculate ${a} multiplied by ${b}.`;
+      expectedAnswer = String(a * b);
+      break;
+    }
+    case 'time_conversion': {
+      const minutes = pick(16, 1, 240);
+      problemData = { minutes };
+      problem = `Convert ${minutes} minutes to seconds. Return the integer only as a string value.`;
+      expectedAnswer = String(minutes * 60);
+      break;
+    }
+    case 'incident_classification': {
+      const cases = [
+        { text: 'The parcel arrived ahead of schedule and every item is present.', answer: 'on_time' },
+        { text: 'The delivery is late and the recipient has not received the parcel.', answer: 'delayed' },
+        { text: 'The parcel arrived but one listed item is missing.', answer: 'incomplete' },
+        { text: 'The outer package and its contents were damaged in transit.', answer: 'damaged' }
+      ];
+      const item = cases[pick(17, 0, cases.length - 1)];
+      problemData = { text: item.text };
+      problem = `Classify this delivery report as on_time, delayed, incomplete, or damaged: "${item.text}"`;
+      expectedAnswer = item.answer;
+      break;
+    }
+    default:
+      throw new Error('unknown_task_type');
+  }
+
+  const context = `Independent ${type} task ${sequence} in wave ${wave}. ${problem}`;
   const contextSha256 = sha256(context);
   const challenge = sha256(`${runId}|${wave}|${sequence}|${contextSha256}`).slice(0, 24);
-  const expected = { result: challenge.slice(0, 8) };
+  const expectedOutput = JSON.stringify({ answer: expectedAnswer });
   return {
-    runId, wave, sequence, taskId, agentId, domain, context, contextSha256,
-    challenge, expectedOutput: JSON.stringify(expected),
-    prompt: 'Return exactly this JSON and nothing else: ' + JSON.stringify(expected),
+    runId, wave, sequence, taskId, agentId, domain: type, context, contextSha256,
+    challenge, problemData, expectedAnswer, expectedOutput,
+    prompt: `Solve the task. ${problem} Return exactly one JSON object with one string field named "answer". Do not include the expected answer from memory or add any other fields.`
   };
 }
 
 export function exactOutputCheck(output, task) {
   try {
     const value = JSON.parse(String(output).trim());
-    const keys = Object.keys(value).sort();
-    const expectedKeys = ['result'];
-    return keys.length === 1 &&
-      keys.every((key, index) => key === expectedKeys[index]) &&
-      value.result === task.challenge.slice(0, 8) &&
-      true &&
-      true &&
-      true;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const keys = Object.keys(value);
+    return keys.length === 1 && keys[0] === 'answer' &&
+      typeof value.answer === 'string' && value.answer === task.expectedAnswer;
   } catch {
     return false;
   }
@@ -163,7 +251,7 @@ export async function runShard({
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            model: MODEL, prompt: task.prompt, format: { type: 'object', properties: { result: { type: 'string', const: task.challenge.slice(0, 8) } }, required: ['result'], additionalProperties: false }, keep_alive: '30m', stream: false,
+            model: MODEL, prompt: task.prompt, format: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false }, keep_alive: '30m', stream: false,
             options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 32 }
           }),
           signal: AbortSignal.timeout(60000)
@@ -192,7 +280,8 @@ export async function runShard({
         status, inference_executed: inferenceExecuted,
         output, output_sha256: sha256(output),
         expected_output: task.expectedOutput, exact_output_check: exact,
-        quality_check: exact ? 'exact-json-contract' : 'failed',
+        task_type: task.domain,
+        quality_check: exact ? 'task-specific-exact-answer' : 'failed',
         attempt, gemini_calls: 0, paid_calls: 0, error: lastError || null
       };
       const receipt = sealReceipt(fields, previousHash);
