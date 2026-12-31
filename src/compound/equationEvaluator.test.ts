@@ -21,6 +21,16 @@ test('registry preserves unique agent-scoped formula identities and all equation
   assert.equal(COMPOUND_EQUATIONS.find((item) => item.id === 'solarguard.refusal')?.kind, 'refusal');
 });
 
+test('registry has the exact supplied inventory count and preserves source notation', () => {
+  assert.equal(COMPOUND_EQUATION_COUNTS.total, 62);
+  assert.equal(COMPOUND_EQUATION_COUNTS.algebraic, 56);
+  assert.equal(COMPOUND_EQUATION_COUNTS.symbolic, 4);
+  assert.equal(COMPOUND_EQUATION_COUNTS.identity, 1);
+  assert.equal(COMPOUND_EQUATION_COUNTS.refusal, 1);
+  assert.equal(COMPOUND_EQUATIONS.find((item) => item.id === 'wisdom-duo.W')?.source, 'W=(T·E)/(P+C)');
+  assert.equal(COMPOUND_EQUATIONS.find((item) => item.id === 'wisdom-duo.W')?.expression, '(T*E)/(P+C)');
+});
+
 test('all algebraic and identity entries have an executable expression', () => {
   for (const equation of COMPOUND_EQUATIONS) {
     if (equation.kind === 'algebraic' || equation.kind === 'identity') {
