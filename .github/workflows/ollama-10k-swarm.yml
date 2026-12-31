@@ -304,7 +304,8 @@ jobs:
           console.log(JSON.stringify(summary));
           NODE
           branch="evidence/ollama-network-${GITHUB_RUN_ID}"
-          git switch -c "publish-${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+          git fetch origin main
+          git switch -c "publish-${GITHUB_RUN_ID}" origin/main
           mkdir -p swarm-evidence
           cp -a combined/swarm-evidence/${LOGICAL_RUN_ID} swarm-evidence/
           git add "swarm-evidence/${LOGICAL_RUN_ID}"
