@@ -9,9 +9,7 @@ on:
       - fix/ollama-1000-after-144
       - fix/ollama-10000-after-1000
     paths:
-      - ollama-swarm-runner.mjs
       - ollama-swarm-runner.test.mjs
-      - verify-ollama-wave.mjs
   workflow_dispatch:
     inputs:
       resume_run_id:
