@@ -1,0 +1,30 @@
+﻿{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heavenzfire.local/schemas/dev-swarm-manifest.v1.schema.json",
+  "title": "HeavenzFire Dev Swarm Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "owner", "telemetry", "services", "resources", "brain", "accounting", "persistence"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "owner": { "const": "HeavenzFire" },
+    "telemetry": { "type": "object", "additionalProperties": false, "required": ["enabled", "mode"], "properties": { "enabled": { "const": false }, "mode": { "const": "zero" } } },
+    "services": { "type": "object", "additionalProperties": false, "required": ["mcp", "peerLink", "orchestrator"], "properties": {
+      "mcp": { "const": "http://127.0.0.1:18888" },
+      "peerLink": { "const": "http://127.0.0.1:18990" },
+      "orchestrator": { "const": "http://127.0.0.1:18797" }
+    } },
+    "resources": { "type": "object", "additionalProperties": false, "required": ["ramGuardMiB", "concurrency"], "properties": { "ramGuardMiB": { "const": 1536 }, "concurrency": { "const": 1 } } },
+    "brain": { "type": "object", "additionalProperties": false, "required": ["rule", "realInferenceRequired", "failClosedOnMissingEngine"], "properties": {
+      "rule": { "const": "REAL_INFERENCE_OR_FAIL_CLOSED" },
+      "realInferenceRequired": { "const": true },
+      "failClosedOnMissingEngine": { "const": true }
+    } },
+    "accounting": { "type": "object", "additionalProperties": false, "required": ["separateCounters"], "properties": { "separateCounters": { "const": ["logical", "concurrent", "inference", "failClosed"] } } },
+    "persistence": { "type": "object", "additionalProperties": false, "required": ["receipts", "deadLetterQueue", "checkpoint"], "properties": {
+      "receipts": { "type": "object", "additionalProperties": false, "required": ["enabled", "file", "appendOnly", "hashChain"], "properties": { "enabled": { "const": true }, "file": { "const": "receipts.jsonl" }, "appendOnly": { "const": true }, "hashChain": { "const": "sha256" } } },
+      "deadLetterQueue": { "type": "object", "additionalProperties": false, "required": ["enabled", "file", "appendOnly", "hashChain"], "properties": { "enabled": { "const": true }, "file": { "const": "dead-letter.jsonl" }, "appendOnly": { "const": true }, "hashChain": { "const": "sha256" } } },
+      "checkpoint": { "type": "object", "additionalProperties": false, "required": ["enabled", "file", "atomicReplace"], "properties": { "enabled": { "const": true }, "file": { "const": "checkpoint.json" }, "atomicReplace": { "const": true } } }
+    } }
+  }
+}

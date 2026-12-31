@@ -7,7 +7,7 @@ import {
   type TaskReceipt,
   type TaskTypeStatsEntry,
   type TypedTaskInput,
-} from './swarmCore';
+} from './swarmCore.ts';
 
 export type {
   ArtifactValidationResult,

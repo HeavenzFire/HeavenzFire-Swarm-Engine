@@ -1,0 +1,22 @@
+﻿{
+  "schemaVersion": 1,
+  "owner": "HeavenzFire",
+  "telemetry": { "enabled": false, "mode": "zero" },
+  "services": {
+    "mcp": "http://127.0.0.1:18888",
+    "peerLink": "http://127.0.0.1:18990",
+    "orchestrator": "http://127.0.0.1:18797"
+  },
+  "resources": { "ramGuardMiB": 1536, "concurrency": 1 },
+  "brain": {
+    "rule": "REAL_INFERENCE_OR_FAIL_CLOSED",
+    "realInferenceRequired": true,
+    "failClosedOnMissingEngine": true
+  },
+  "accounting": { "separateCounters": ["logical", "concurrent", "inference", "failClosed"] },
+  "persistence": {
+    "receipts": { "enabled": true, "file": "receipts.jsonl", "appendOnly": true, "hashChain": "sha256" },
+    "deadLetterQueue": { "enabled": true, "file": "dead-letter.jsonl", "appendOnly": true, "hashChain": "sha256" },
+    "checkpoint": { "enabled": true, "file": "checkpoint.json", "atomicReplace": true }
+  }
+}

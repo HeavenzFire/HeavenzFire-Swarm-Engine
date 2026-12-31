@@ -1,4 +1,4 @@
-import { sha256Hex, type RunManifestReport, type TaskReceipt } from './swarmCore';
+import { sha256Hex, type RunManifestReport, type TaskReceipt } from './swarmCore.ts';
 
 export interface MerkleProofStep {
   direction: 'left' | 'right';

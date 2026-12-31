@@ -1,0 +1,82 @@
+# HeavenzFire Swarm Engine
+
+Dedicated engine repository for the HeavenzFire swarm runtime, online Gemini inference admission, durable execution evidence, and the 16-role Avatar Body.
+
+## Source lineage
+
+- Source repository: `HeavenzFire/HeavenzFire`
+- Source branch: `hardbake/gemini-canary-finish-20261230`
+- Source commit: `d0c23ce4f70ce90f3844c5ca513dcb4b8d3c86ec`
+
+The bootstrap preserves the repository's pre-existing UI, server, TypeScript engine, and workflow scaffold. It adds the Gemini runner and tests, Avatar Body runtime and minimal dependencies, Sensory Engine contract, DevPlugin integration and BOM-tolerant tests, and a separate zero-default cloud workflow. It does not certify the pre-existing 10k runner, UI, federation, or any registered worker as live inference.
+
+## Engine layout
+
+- `UnifiedField/OnlineSwarm/gemini-canary-runner.mjs` — direct Gemini REST client, model metadata admission, token pre-reservation, RPM pacing, TPM and estimated-budget enforcement, task concurrency, WAL, DLQ, and hash-chained receipts.
+- `UnifiedField/AvatarBody/` — 16-role Avatar Body runtime, embodiment registry, API server, container definition, and contract/security tests.
+- `UnifiedField/SensoryEngine/` — bounded sensory state contract mounted by Avatar Body.
+- `UnifiedField/QuantumLab/` and `UnifiedField/LocalOrchestrator/` — minimal role/state dependencies required by Avatar Body.
+- `companion_safety/runtime_gate.cjs` — movement safety gate. Physical actuation remains disabled.
+- `integrations/DevPlugin/` — DevPlugin adapter, manifest, schemas, and tests.
+- `.github/workflows/gemini-online-swarm.yml` — 20-task / one-shard online canary workflow.
+- `.github/workflows/gemini-cloud-canary.yml` — legacy workflow explicitly disabled; use the new workflow only.
+
+## Gemini → Avatar Body contract
+
+The workflow starts Avatar Body inside the GitHub Actions runner and checks `GET /health` before provider admission. The runner sends the generated JSON result plus task/model metadata and a SHA-256 response digest to `POST /api/perception` for the `architect` agent. Avatar delivery failure is recorded in the DLQ and makes the integrated canary fail. Avatar Body is loopback-bound inside the job; no public listener is opened.
+
+A successful test fixture is not a live Gemini call. Test summaries explicitly mark injected transports as `real_provider_inference=false`. Only successful responses from Google's live API may be counted as real inference.
+
+## Fail-closed launch policy
+
+The new workflow defaults every quota and budget input to zero:
+
+| Dispatch input | Required value |
+|---|---|
+| `approve_live_inference` | `true` |
+| `confirm_free_tier_no_billing` | `true` — operator attestation only; workflow does not inspect Google Cloud Billing |
+| `confirm_project_quota_limits` | `true` — operator confirms current project limits |
+| `authorize_main_branch` | `true` |
+| `mode` | `canary` |
+| `shard_count` | `1` |
+| `tasks_per_shard` | `20` |
+| `max_parallel` | `32` |
+| `total_rpm` | Exact verified project RPM cap; zero blocks |
+| `total_tpm` | Exact verified project TPM cap; zero blocks |
+| `total_rpd` | At least 22 remaining requests for model metadata, countTokens, and 20 generations; zero blocks |
+| `budget_usd` | Explicit positive hard estimated-cost ceiling; zero blocks |
+
+The runner's model identifier is `gemini-3.5-flash-lite`. It is a selected candidate, not a verified project entitlement. The runner checks model metadata at execution time and stops before generation if the provider does not report `generateContent` support. Its token-price constants are static estimates inherited from the source runner, not a live price feed; verify current pricing before setting a budget cap. No paid fallback is implemented.
+
+The free-tier checkbox is not proof of billing status. Do not interpret a successful workflow gate as a provider-side guarantee of zero charges. The budget input is an application-level estimated-cost ceiling, not a billing-system lock.
+
+## Dispatch availability constraint
+
+GitHub's `workflow_dispatch` event requires the workflow file to exist on the repository's default branch. This branch-only bootstrap does not write to or merge into `main`. Therefore this workflow is prepared and testable on the feature branch, but cannot be dispatched from this repository until the owner separately authorizes making the workflow available on the default branch. Do not bypass that requirement.
+
+## Exact test commands
+
+From the repository root with Node.js 22+:
+
+```powershell
+node --test UnifiedField/OnlineSwarm/gemini-canary-runner.test.mjs
+node --test UnifiedField/OnlineSwarm/workflow-contract.test.mjs
+node --test UnifiedField/OnlineSwarm/gemini-avatar-http.integration.test.mjs
+node --experimental-strip-types --test src/engine/*.test.ts
+node --test UnifiedField/AvatarBody/agent-embodiment-registry.test.cjs UnifiedField/AvatarBody/agent-body-runtime.test.cjs UnifiedField/AvatarBody/agent-body-server.test.cjs UnifiedField/AvatarBody/avatar-body.test.cjs UnifiedField/AvatarBody/avatar-body-server.security.test.cjs
+node --test integrations/DevPlugin/tests/*.test.cjs
+node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
+node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
+```
+
+## Current launch state
+
+- Real Gemini inference: **0**
+- Real Avatar Body deliveries from Gemini: **0**
+- Canary workflow dispatches: **0**
+- Spend claimed: **none**
+- Secrets or credential values committed: **none**
+- Paid fallback: **disabled**
+- Main branch writes, merges, and PR merges: **none**
+
+Launch blockers: exact project RPM, TPM, RPD, and budget caps; independent verification of model access and project billing status; Actions credential availability by secret name; and explicit authorization for main-branch workflow availability/dispatch. No live request is made by this bootstrap.

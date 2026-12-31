@@ -96,7 +96,7 @@ Partial WAL writes corrupt tail receipts under disk pressure; looping until all 
 \`\`\`ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyDlqReasonCode } from './src/engine/swarmCore.ts';
+import { classifyDlqReasonCode } from './swarmCore.ts';
 
 test('classifies 429 rate limit errors', () => {
   assert.equal(classifyDlqReasonCode('HTTP 429 RESOURCE_EXHAUSTED'), 'RATE_LIMIT_429');

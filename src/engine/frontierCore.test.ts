@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSignedReceipt, sha256Hex } from './swarmCore';
+import { createSignedReceipt, sha256Hex } from './swarmCore.ts';
 import {
   buildMerkleTreeFromReceipts,
   compareRunManifests,
@@ -9,8 +9,8 @@ import {
   computeModelLeaderboard,
   generateMerkleProof,
   verifyMerkleProof,
-} from './frontierCore';
-import type { RunManifestReport } from './swarmCore';
+} from './frontierCore.ts';
+import type { RunManifestReport } from './swarmCore.ts';
 
 function makeReceipt(seq: number, model = 'gemini-3.5-flash-lite', latencyMs = 1000, status: 'completed' | 'dlq' = 'completed') {
   return createSignedReceipt({
