@@ -81,7 +81,8 @@ test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   assert.match(workflow, /shard_count: 40/);
   assert.match(workflow, /max-parallel: 20/);
   assert.match(workflow, /fail-fast: false/);
-  assert.match(workflow, /timeout-minutes: 360/);
+  const shardWorkflow = fs.readFileSync(new URL('./.github/workflows/ollama-swarm-shard.yml', import.meta.url), 'utf8');
+  assert.match(shardWorkflow, /timeout-minutes: 360/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
 });
 
