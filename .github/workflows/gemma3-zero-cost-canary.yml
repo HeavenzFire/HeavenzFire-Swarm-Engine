@@ -1,0 +1,126 @@
+name: Gemma 3 1B Zero-Cost Canary
+
+on:
+  push:
+    branches:
+      - hardbake/swarm-engine-bootstrap-20261230
+    paths:
+      - scripts/gemma3-canary.py
+      - .github/workflows/gemma3-zero-cost-canary.yml
+  workflow_dispatch:
+    inputs:
+      task_count:
+        description: "Canary is fixed at 40 independently identified tasks"
+        required: true
+        type: choice
+        options: ["40"]
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heavenzfire-gemma3-zero-cost-canary-${ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gemma-canary:
+    name: Gemma 3 1B — 40 real inference tasks
+    if: ${ github.repository == 'HeavenzFire/HeavenzFire-Swarm-Engine' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OLLAMA_MODELS: ${ runner.temp }}/ollama-models
+      OLLAMA_HOST: 127.0.0.1:11434
+    steps:
+      - name: Checkout exact triggering commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Fail closed unless repository is public and run is on the authorized feature branch
+        env:
+          REPO_VISIBILITY: ${ github.event.repository.visibility }}
+          REF_NAME: ${ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$REPO_VISIBILITY" = "public" || { echo "::error::Zero-cost policy requires a public repository."; exit 2; }
+          test "$REF_NAME" = "refs/heads/hardbake/swarm-engine-bootstrap-20261230" || { echo "::error::Feature branch only; main is forbidden."; exit 2; }
+          echo "PUBLIC_STANDARD_RUNNER_ONLY=true"
+          echo "GEMINI_DISABLED=true"
+          echo "PAID_INFERENCE_DISABLED=true"
+
+      - name: Install pinned Ollama release and verify official asset digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="0.40.26"
+          URL="https://github.com/ollama/ollama/releases/download/v$VERSION/ollama-linux-amd64.tar.zst"
+          EXPECTED="af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d"
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          curl --fail --location --retry 2 --retry-delay 2 "$URL" --output "$RUNNER_TEMP/ollama-linux-amd64.tar.zst"
+          echo "$EXPECTED  $RUNNER_TEMP/ollama-linux-amd64.tar.zst" | sha256sum --check -
+          sudo tar --use-compress-program=unzstd -xf "$RUNNER_TEMP/ollama-linux-amd64.tar.zst" -C /usr
+          test "$(ollama --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)" = "$VERSION"
+          ollama --version
+
+      - name: Start local Ollama server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p gemma-evidence
+          nohup ollama serve > gemma-evidence/ollama-server.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:11434/api/version > gemma-evidence/ollama-version.json; then
+              cat gemma-evidence/ollama-version.json
+              exit 0
+            fi
+            sleep 2
+          done
+          cat gemma-evidence/ollama-server.log
+          echo "::error::Ollama did not become ready."
+          exit 1
+
+      - name: Pull exact Gemma model and verify it is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          ollama pull gemma3:1b
+          ollama list
+          curl --fail --silent http://127.0.0.1:11434/api/tags > gemma-evidence/model-tags.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open("gemma-evidence/model-tags.json", encoding="utf-8"))
+          matches=[m for m in data.get("models",[]) if m.get("name")=="gemma3:1b" and m.get("digest")]
+          if len(matches)!=1:
+              raise SystemExit("FAIL_CLOSED: exact gemma3:1b tag and digest not found")
+          print("MODEL_ID=gemma3:1b")
+          print("MODEL_DIGEST="+matches[0]["digest"])
+          PY
+
+      - name: Execute 40 independent real inference tasks and verify receipts
+        env:
+          GEMINI_API_KEY: ""
+          GOOGLE_API_KEY: ""
+          HF_RUN_ID: gh-${ github.run_id }}-${ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/gemma3-canary.py \
+            --tasks 40 \
+            --model gemma3:1b \
+            --run-id "$HF_RUN_ID" \
+            --out-dir gemma-evidence
+
+      - name: Preserve receipts, outputs, model identity and server logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gemma3-1b-canary-${ github.run_id }}-${ github.run_attempt }}
+          path: gemma-evidence/
+          if-no-files-found: warn
+          retention-days: 1
