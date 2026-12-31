@@ -1,0 +1,400 @@
+{
+  "schema": "heavenzfire.ollama-network-summary.v1",
+  "wave": 10000,
+  "logical_run_id": "run-53029965280",
+  "github_run_id": "53029965280",
+  "source_commit": "b721c9887456a03e576622b0c8a45379154931d5",
+  "shard_receipt_files": 40,
+  "receipt_count": 10000,
+  "inference_count": 10000,
+  "attempted_task_count": 10000,
+  "completed_task_count": 10000,
+  "failed_attempt_receipt_count": 0,
+  "dlq_count": 0,
+  "actual_concurrent_inference": 20,
+  "actual_concurrent_shards": 20,
+  "total_ms": 851103,
+  "tasks_per_second": 11.749459231138887,
+  "p50_latency_ms": 1019,
+  "p95_latency_ms": 1663,
+  "p99_latency_ms": 1797,
+  "model": "gemma3:1b",
+  "model_digests": [
+    "sha256:97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c"
+  ],
+  "gemini_calls": 0,
+  "paid_calls": 0,
+  "checkpoint_count": 40,
+  "receipt_files": [
+    {
+      "path": "wave-10000/shard-0/receipts.jsonl",
+      "sha256": "ce96a570055c56590ffc364c4ce84baf8292319b19fdf6403ad79893d14e0704",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-1/receipts.jsonl",
+      "sha256": "ace3377d073b2bdf2ee7beda763dd40082f1760de2f44ab3596d82e83df3b25c",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-10/receipts.jsonl",
+      "sha256": "d5892eba7bc714e9a5eeda7304b5190246c8391a6d6b1391a920fce287c07c2f",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-11/receipts.jsonl",
+      "sha256": "2c829cc0ff932f93f7cc78176d203e30ae68e1154f14feb22268580139cda3af",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-12/receipts.jsonl",
+      "sha256": "5e2f64dae4913b16960003c002e881d1adf82bce4ef6a125dc4964dda4d41732",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-13/receipts.jsonl",
+      "sha256": "6a3c4f7c93e2561071810b4cb49fafd97316220beaea11ff5628611bfd92a810",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-14/receipts.jsonl",
+      "sha256": "61cdc0f4f8060b5cf65ad0e31c3b3258ed526ff42c31e6951690b39256aa6d51",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-15/receipts.jsonl",
+      "sha256": "269d1645bb644587fd3739e06412e823e219e0135053be09f6670fd3667db9eb",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-16/receipts.jsonl",
+      "sha256": "a950fcfa30784bb0b10769241540bf1dda84728ed5f6d614322da39321ea72b5",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-17/receipts.jsonl",
+      "sha256": "bf922b60931c8f2153df15a149074cb37f950f59f6738ed61f27a1345aa03953",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-18/receipts.jsonl",
+      "sha256": "8e212e23e3ce1263692c5ed8d0b1ecc89e1eef4375628472346576dc80ea2ecc",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-19/receipts.jsonl",
+      "sha256": "663c6304089977c782efe5ecac383e7ae91e9362f0e876a27eea6abd86cfe53f",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-2/receipts.jsonl",
+      "sha256": "c68bab776ec0b1278e144a9a9dd9025e955af04230f619930aa81e18fcca3025",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-20/receipts.jsonl",
+      "sha256": "3e5a7b65000c4c4505f8d82204ed8b4b560e87c775dfa6dd9fab0bbfb6b038b2",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-21/receipts.jsonl",
+      "sha256": "2dc8e6c314fd9bf96bc1bb0fd9cc3d71745c2c510f0fa7e0ff6f5765e52bbec6",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-22/receipts.jsonl",
+      "sha256": "8124006d91c902fea19b9238a733e81778010a6dd90baf8764605ecc09164afa",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-23/receipts.jsonl",
+      "sha256": "74cbad8a0bf56613fa295effac1f462027707118acd1fc73f06071cb5b8359cf",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-24/receipts.jsonl",
+      "sha256": "bb398d7ebbfb23a02519bbbd28ab68f37353c51c325c88544140e3a98dddf995",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-25/receipts.jsonl",
+      "sha256": "83011fdacf2797ca15993c3460161affcdaf3fb7ddf767f9eef65b455a5fd5a7",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-26/receipts.jsonl",
+      "sha256": "706bd8770c3947d031638a1ad066c4975213a801dc9e23d34c7ca41bed332a4f",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-27/receipts.jsonl",
+      "sha256": "999915f62cbe4da082b6bbdf4ab30c6b8d3b6d49c04a0874b43687f6f0cc9f28",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-28/receipts.jsonl",
+      "sha256": "fce0edcfa80041bbbdf7fc26d690a9ee88a8d5c61c4ea09c70d9343b064c8261",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-29/receipts.jsonl",
+      "sha256": "769f2d5228c6f9c6278dfb41c466c2416e2877009b74aa49bf54b125b791e780",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-3/receipts.jsonl",
+      "sha256": "f84e54585ea1aea2f8e0f0b9d855af8d0784e7ecced67913f77bf4cea770a0ae",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-30/receipts.jsonl",
+      "sha256": "f2773fc4a65e38807695cdc5f77a991e1decf87ce82ce4da52b1f46d19fe54d9",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-31/receipts.jsonl",
+      "sha256": "57389d06f0d1ab5e5e1fe707ce1f0c820ff52cae7e22be321595567ddb865c17",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-32/receipts.jsonl",
+      "sha256": "7b455a9dd5bf8273d3a2eea67d2764bfaeaf48144c9aeabc38fa62318808aa61",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-33/receipts.jsonl",
+      "sha256": "85e985d1471ece2f3b4bf9df36960b3ac4861adce12c8553f225a3627faffd09",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-34/receipts.jsonl",
+      "sha256": "86d6a47bf07b77a7607859f1d174fbbab5d973522175c07fd7fa3acdf786c247",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-35/receipts.jsonl",
+      "sha256": "f9af3eb4662b0ef29726c671f40664ed66c92af43163c46022990abd661850b2",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-36/receipts.jsonl",
+      "sha256": "438bdb7e29e591dbe1164bdd9aa6d01515ad3e56c412067a91770309c7c7624a",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-37/receipts.jsonl",
+      "sha256": "d2eba6dae9fc8a5db87de1c34e867e8a09ffb861e9dc88071a2ce814f5a6b16a",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-38/receipts.jsonl",
+      "sha256": "421c021f898bc6bbdef080caf073c484e0331bd00a683c0a25c06286600b2e57",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-39/receipts.jsonl",
+      "sha256": "d2299a2db29448f217550d6bfe68dc6dbfdb1c7ac74f9b418922432e5372dea0",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-4/receipts.jsonl",
+      "sha256": "b084467566d9bc3d6f8fdc55e81e33fcae5e8adca7309c7ca6b37045134ecbd9",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-5/receipts.jsonl",
+      "sha256": "64c9c74087ca31b0241a95b3c6067a8e1b0beef8e2d129142902127dd659b1c3",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-6/receipts.jsonl",
+      "sha256": "1fedd88be89536026d8f6ef117afb3acdf52eaba0234c35c2672d29c4f141b54",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-7/receipts.jsonl",
+      "sha256": "98b3e711d4c2f3b81c97a62848a1fa44e8441951a1435288096058f9456deaff",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-8/receipts.jsonl",
+      "sha256": "a5c6e30437b314ba21efb0f5d9dd5c5b9f6572c18c428d18373caf8dceb01c80",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-10000/shard-9/receipts.jsonl",
+      "sha256": "35692875df7596b08f8956b9b1ed00a824312e8274cb683fda62d5292fdcdbe2",
+      "receipt_count": 250
+    }
+  ],
+  "checkpoint_files": [
+    {
+      "path": "wave-10000/shard-0/checkpoint.json",
+      "sha256": "af5750054a8368b32881dfbe450521c681f35bbdaedde5d2a57b008007e04905"
+    },
+    {
+      "path": "wave-10000/shard-1/checkpoint.json",
+      "sha256": "3d9edcb24ca86d8489efc7bc71bad3ad8d177958f08d58b2d912954edd7d4f55"
+    },
+    {
+      "path": "wave-10000/shard-10/checkpoint.json",
+      "sha256": "68d34695e41b2612d6551c00b11f5a605c70cc3b90bcde6c59b96e0c879885f0"
+    },
+    {
+      "path": "wave-10000/shard-11/checkpoint.json",
+      "sha256": "271514b450ca859b4a2ea32087099ccd5255a7a8114ac5c1358c40e8b4b7b800"
+    },
+    {
+      "path": "wave-10000/shard-12/checkpoint.json",
+      "sha256": "05c1df5f57dfcbc91c065f44af4ba548d13242955e52ef5fb3d856b64ede4143"
+    },
+    {
+      "path": "wave-10000/shard-13/checkpoint.json",
+      "sha256": "6c300914835d028b259bbb74f759159e7e48ec370764d0c1be3db23695f1cd3d"
+    },
+    {
+      "path": "wave-10000/shard-14/checkpoint.json",
+      "sha256": "67312d6963373a8b5d0ccf965f1b63213238beea2f5e1d59f2d07e62bf01ab24"
+    },
+    {
+      "path": "wave-10000/shard-15/checkpoint.json",
+      "sha256": "f9a09fa7b0699efe686ef82f2f8d539384a356fc193086649444fbe64ed1f5eb"
+    },
+    {
+      "path": "wave-10000/shard-16/checkpoint.json",
+      "sha256": "03f0d8a084b338cea83c11c233d58caa8f6fb76d89801d6953fea4be4bf06f0a"
+    },
+    {
+      "path": "wave-10000/shard-17/checkpoint.json",
+      "sha256": "1be07c745963e5502114cd4e57a0700ea37d8bddbd923d25b20e443f583c8610"
+    },
+    {
+      "path": "wave-10000/shard-18/checkpoint.json",
+      "sha256": "17f95a7e6f0514bab26fffe67837d87fd638283b46c1c6e2a397d26b29756fda"
+    },
+    {
+      "path": "wave-10000/shard-19/checkpoint.json",
+      "sha256": "979be64a343bd9c1dceaf7034a42f061cbd14c566f3fe7edd427aaa77c621c5f"
+    },
+    {
+      "path": "wave-10000/shard-2/checkpoint.json",
+      "sha256": "6bc37fb9ff7e261dbc6d72f0b9872ebe99491d01e0d3b05da87773033f71fc10"
+    },
+    {
+      "path": "wave-10000/shard-20/checkpoint.json",
+      "sha256": "b2e5698676e47db6e44b3ac3e34ff35485052fba93ddb47647d2f990ea678b0f"
+    },
+    {
+      "path": "wave-10000/shard-21/checkpoint.json",
+      "sha256": "904eca8788ed6a1f811453ff0484e2cec7779b03e205f813e7a7f9fb9d6b2d93"
+    },
+    {
+      "path": "wave-10000/shard-22/checkpoint.json",
+      "sha256": "56a2996a01aab9067adb5d87f38dad58cffda09ed1819e05b0a2ada9eb0cc613"
+    },
+    {
+      "path": "wave-10000/shard-23/checkpoint.json",
+      "sha256": "470da933d1b199a0f6ff0b0c67be8cf759b39c4df30e53d701395862086632e5"
+    },
+    {
+      "path": "wave-10000/shard-24/checkpoint.json",
+      "sha256": "84bf91bb12bdc445180dae3271574b78d781d35a14ea5bf699fc934af1c8d461"
+    },
+    {
+      "path": "wave-10000/shard-25/checkpoint.json",
+      "sha256": "5d0261685de064047f5c4d76918bed78333d55ea013721056080af7b96cc5725"
+    },
+    {
+      "path": "wave-10000/shard-26/checkpoint.json",
+      "sha256": "bb5a1e5d286d3fcf034740a7578eb92bdcf35117993dc6e1c5255b7881aec213"
+    },
+    {
+      "path": "wave-10000/shard-27/checkpoint.json",
+      "sha256": "a3b608a2bb62b01794c8cd55faa01dc257d3bb28bdcb6081f6472413e1d43da8"
+    },
+    {
+      "path": "wave-10000/shard-28/checkpoint.json",
+      "sha256": "471b3c6731e7f0d7b736dcce3de95f71176bba1882b02c9ae4fd458062b650f1"
+    },
+    {
+      "path": "wave-10000/shard-29/checkpoint.json",
+      "sha256": "900965454b2475d84748e388165733f1a70bf7fd31374bd7ecb602ab82627ea2"
+    },
+    {
+      "path": "wave-10000/shard-3/checkpoint.json",
+      "sha256": "f3d7fe3aa41ccb070ef5fded384beceed722d8e1c15f6b730ffe66f66c97dd6e"
+    },
+    {
+      "path": "wave-10000/shard-30/checkpoint.json",
+      "sha256": "9c93ff8508f0af1032247853132a9c30d654813e2439882a9ee037c89e1eae74"
+    },
+    {
+      "path": "wave-10000/shard-31/checkpoint.json",
+      "sha256": "03a7da7e34bb7e704807323bebd497998c3aa5ac6fe23cc7635065174b6e6133"
+    },
+    {
+      "path": "wave-10000/shard-32/checkpoint.json",
+      "sha256": "993d1cda4dfda4d6d1c337623f1339036878b2eb18968ccf1364627473b57380"
+    },
+    {
+      "path": "wave-10000/shard-33/checkpoint.json",
+      "sha256": "280a4ae852ff2a92274474f91e7ee7a76160714194ba6db851a7e490f9559c26"
+    },
+    {
+      "path": "wave-10000/shard-34/checkpoint.json",
+      "sha256": "cfe2bd6d9ed108443c76be9b32194ecca92edc73eff8440166769aba2e799eb0"
+    },
+    {
+      "path": "wave-10000/shard-35/checkpoint.json",
+      "sha256": "d6421da530b752ccae4a89767c1649a67b38d5294a0fd2ae9b985dd670525d66"
+    },
+    {
+      "path": "wave-10000/shard-36/checkpoint.json",
+      "sha256": "6d3483daa9d6a238e649c751989bec9b12e93702186d2e80760fa6df5e69501a"
+    },
+    {
+      "path": "wave-10000/shard-37/checkpoint.json",
+      "sha256": "648e9e706fd6c625f8c2ed439696bb9efd0dd882e0f601b31b3c603e57ff4999"
+    },
+    {
+      "path": "wave-10000/shard-38/checkpoint.json",
+      "sha256": "65957e3a6a24322421bb83163acc9706af97704bca9eedc6eb84eb8fc2d77db1"
+    },
+    {
+      "path": "wave-10000/shard-39/checkpoint.json",
+      "sha256": "d3766ab91dc11c95c33e24cc810f6c3adfddced0eab70ef3495123d46e0f5415"
+    },
+    {
+      "path": "wave-10000/shard-4/checkpoint.json",
+      "sha256": "016eafc2df621684a353824a7fb0752682225e6d6ad6593beca4a8bc636a1ed5"
+    },
+    {
+      "path": "wave-10000/shard-5/checkpoint.json",
+      "sha256": "c4edbc594e305cc1f9f100fa969b96ecdbf268bcf501d7090e846e01b6491118"
+    },
+    {
+      "path": "wave-10000/shard-6/checkpoint.json",
+      "sha256": "c4d6de51376828b2435d807c8f06e25ecb6578f023b99927635d424d2934ed83"
+    },
+    {
+      "path": "wave-10000/shard-7/checkpoint.json",
+      "sha256": "235e5045fcc0ef3c2658cd4c195e94b9c488ba2811718359e922cdb169f368c8"
+    },
+    {
+      "path": "wave-10000/shard-8/checkpoint.json",
+      "sha256": "a41a2c052b424dc2096f819f02a9964d8f4f08bd595acfca92c6b9d5a3605dcd"
+    },
+    {
+      "path": "wave-10000/shard-9/checkpoint.json",
+      "sha256": "7755b2d80f62183152d2615b6fa9d7dd8b73596e6226f55ee6fab7719889dbc7"
+    }
+  ],
+  "waves": {
+    "10000": {
+      "receipts": 10000,
+      "inferences": 10000,
+      "attempted_tasks": 10000,
+      "completed_tasks": 10000
+    }
+  }
+}
