@@ -22,9 +22,9 @@ test('registry preserves unique agent-scoped formula identities and all equation
 });
 
 test('registry has the exact supplied inventory count and preserves source notation', () => {
-  assert.equal(COMPOUND_EQUATION_COUNTS.total, 62);
-  assert.equal(COMPOUND_EQUATION_COUNTS.algebraic, 56);
-  assert.equal(COMPOUND_EQUATION_COUNTS.symbolic, 4);
+  assert.equal(COMPOUND_EQUATION_COUNTS.total, 64);
+  assert.equal(COMPOUND_EQUATION_COUNTS.algebraic, 57);
+  assert.equal(COMPOUND_EQUATION_COUNTS.symbolic, 5);
   assert.equal(COMPOUND_EQUATION_COUNTS.identity, 1);
   assert.equal(COMPOUND_EQUATION_COUNTS.refusal, 1);
   assert.equal(COMPOUND_EQUATIONS.find((item) => item.id === 'wisdom-duo.W')?.source, 'W=(T·E)/(P+C)');
