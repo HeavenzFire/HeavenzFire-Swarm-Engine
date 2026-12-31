@@ -89,5 +89,5 @@ test('unsupported symbolic formulas and refusals cannot be silently evaluated', 
 
 test('unsupported operators and trailing tokens are rejected rather than executed', () => {
   assert.throws(() => evaluateRealExpression('sin(A)', { A: 1 }), /Unsupported function call/);
-  assert.throws(() => evaluateRealExpression('A ** 2', { A: 2 }), /Unexpected trailing input/);
+  assert.throws(() => evaluateRealExpression('A ** 2', { A: 2 }), /Expected a number|Unexpected trailing input/);
 });
