@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { verifyWave } from './verify-ollama-wave.mjs';
 import {
-  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest, MODEL, ROUTE
+  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest, MODEL, ROUTE, MAX_OUTPUT_TOKENS
 } from './ollama-swarm-runner.mjs';
 
 test('task identities and contexts are unique and deterministic', () => {
@@ -129,4 +129,9 @@ test('independent wave verifier accepts 144 real-format Gemma receipts and measu
   assert.equal(result.actual_concurrent_inference, 6);
   assert.equal(result.actual_concurrent_shards, 6);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('Gemma output budget is large enough for the full four-field receipt contract', () => {
+  assert.equal(MAX_OUTPUT_TOKENS, 384);
+  assert.ok(MAX_OUTPUT_TOKENS >= 256);
 });
