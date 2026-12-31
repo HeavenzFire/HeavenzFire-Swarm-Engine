@@ -1,0 +1,153 @@
+name: HeavenzFire Independent Gemini Agents (Main Promotion Ready)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_live_inference:
+        description: Zach-approved live Gemini inference (must remain false until explicit authorization)
+        required: true
+        type: boolean
+        default: false
+      confirm_free_tier_no_billing:
+        description: Operator confirms free-tier/no-billing status outside GitHub
+        required: true
+        type: boolean
+        default: false
+      confirm_project_quota_limits:
+        description: Operator confirms current project RPM/TPM/RPD limits
+        required: true
+        type: boolean
+        default: false
+      authorize_main_branch:
+        description: Zach authorizes dispatch from main
+        required: true
+        type: boolean
+        default: false
+      model:
+        description: Allowlisted Gemini model identifier
+        required: true
+        type: string
+        default: gemini-3.5-flash-lite
+      tasks_per_shard:
+        description: Independent real agent tasks per shard (20-25)
+        required: true
+        type: number
+        default: 20
+      shard_count:
+        description: Number of independent shards (1-256)
+        required: true
+        type: number
+        default: 1
+      max_parallel:
+        description: Maximum concurrent agent requests (1-64)
+        required: true
+        type: number
+        default: 1
+      total_rpm:
+        description: Verified total project requests per minute (zero blocks)
+        required: true
+        type: number
+        default: 0
+      total_tpm:
+        description: Verified total project tokens per minute (zero blocks)
+        required: true
+        type: number
+        default: 0
+      total_rpd:
+        description: Verified remaining project requests per day; tasks plus metadata and countTokens (zero blocks)
+        required: true
+        type: number
+        default: 0
+      budget_usd:
+        description: Explicit hard estimated run budget in USD (zero blocks)
+        required: true
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hf-independent-gemini-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Independent-agent identity tests
+        run: node --test UnifiedField/OnlineSwarm/independent-agent-task.test.mjs
+      - name: Gemini runner quota and isolation tests
+        run: node --test UnifiedField/OnlineSwarm/gemini-canary-runner.test.mjs
+      - name: Workflow dispatch safety contract
+        run: node --test UnifiedField/OnlineSwarm/workflow-contract.test.mjs
+      - name: Existing orchestration tests
+        run: node --experimental-strip-types --test src/engine/*.test.ts
+      - name: DevPlugin contracts
+        run: node --test integrations/DevPlugin/tests/*.test.cjs
+      - name: Sensory Engine contracts
+        run: node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
+
+  live-gemini:
+    needs: verify
+    if: ${{ github.ref == 'refs/heads/main' && inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 && inputs.tasks_per_shard >= 20 && inputs.tasks_per_shard <= 25 && inputs.shard_count >= 1 && inputs.shard_count <= 256 && inputs.max_parallel >= 1 && inputs.max_parallel <= 64 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check secret names only (never print values)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${GEMINI_API_KEY}" ]]; then
+            echo "GITHUB_ACTIONS_SECRET_PRESENT=GEMINI_API_KEY"
+          elif [[ -n "${GOOGLE_API_KEY}" ]]; then
+            echo "GITHUB_ACTIONS_SECRET_PRESENT=GOOGLE_API_KEY"
+          else
+            echo "::error::Neither GEMINI_API_KEY nor GOOGLE_API_KEY is available to this workflow."
+            exit 2
+          fi
+      - name: Execute quota-enforced independent Gemini agents
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          HF_GEMINI_MODEL: ${{ inputs.model }}
+          HF_TASKS_PER_SHARD: ${{ inputs.tasks_per_shard }}
+          HF_SHARD_COUNT: ${{ inputs.shard_count }}
+          HF_MAX_PARALLEL: ${{ inputs.max_parallel }}
+          HF_TOTAL_RPM: ${{ inputs.total_rpm }}
+          HF_TOTAL_TPM: ${{ inputs.total_tpm }}
+          HF_TOTAL_RPD: ${{ inputs.total_rpd }}
+          HF_BUDGET_USD: ${{ inputs.budget_usd }}
+          HF_RUN_ID: ${{ github.run_id }}
+          HF_RUN_ATTEMPT: ${{ github.run_attempt }}
+          HF_EVIDENCE_DIR: gemini-evidence
+        run: |
+          set -euo pipefail
+          test -n "${GEMINI_API_KEY:-}${GOOGLE_API_KEY:-}"
+          node UnifiedField/OnlineSwarm/gemini-canary-runner.mjs
+      - name: Upload immutable inference WAL and DLQ
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-gemini-evidence-${{ github.run_id }}
+          path: gemini-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  fail-closed:
+    needs: verify
+    if: ${{ always() && (github.ref != 'refs/heads/main' || inputs.approve_live_inference != true || inputs.confirm_free_tier_no_billing != true || inputs.confirm_project_quota_limits != true || inputs.authorize_main_branch != true || inputs.total_rpm <= 0 || inputs.total_tpm <= 0 || inputs.total_rpd < inputs.tasks_per_shard + 2 || inputs.budget_usd <= 0) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "FAIL_CLOSED_NO_GEMINI_CALLS: main promotion, explicit approvals, credential presence, and nonzero RPM/TPM/RPD/budget caps are required."
