@@ -277,7 +277,7 @@ jobs:
         env:
           WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
-        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=10000 --shard-count=20 --root=evidence
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=10000 --shard-count=40 --root=evidence
 
   publish-network-evidence:
     needs: [contract-tests, gate100, gate144, gate1000, gate10000]
