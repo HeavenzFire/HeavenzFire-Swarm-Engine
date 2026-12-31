@@ -68,3 +68,8 @@ test('the only configured inference route is local Ollama Gemma 3 1B', () => {
   assert.equal(MODEL, 'gemma3:1b');
   assert.equal(ROUTE, 'http://127.0.0.1:11434/api/generate');
 });
+
+test('task identities remain distinct across the 144, 1000 and 10000 stages', () => {
+  const ids = [144, 1000, 10000].map((wave) => makeTask('run-123', wave, 1).taskId);
+  assert.equal(new Set(ids).size, 3);
+});
