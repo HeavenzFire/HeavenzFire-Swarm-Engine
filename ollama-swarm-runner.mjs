@@ -252,7 +252,7 @@ export async function runShard({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             model: MODEL, prompt: task.prompt, format: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false }, keep_alive: '5m', stream: false,
-            options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 32 }
+            options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 64 }
           }),
           signal: AbortSignal.timeout(60000)
         });
