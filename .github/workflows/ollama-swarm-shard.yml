@@ -1,0 +1,108 @@
+name: Ollama Gemma shard
+
+on:
+  workflow_call:
+    inputs:
+      wave:
+        type: number
+        required: true
+      shard:
+        type: number
+        required: true
+      shard_count:
+        type: number
+        required: true
+      logical_run_id:
+        type: string
+        required: true
+      resume_run_id:
+        type: string
+        required: false
+        default: ''
+      replay_dlq:
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_KEEP_ALIVE: 30m
+      HF_LOGICAL_RUN_ID: ${{ inputs.logical_run_id }}
+      HF_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      HF_WAVE: ${{ inputs.wave }}
+      HF_SHARD: ${{ inputs.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare durable shard workspace
+        run: mkdir -p evidence
+      - name: Restore prior WAL and checkpoint from this shard's evidence branch
+        if: ${{ inputs.resume_run_id != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="evidence/ollama-${HF_LOGICAL_RUN_ID}-w${HF_WAVE}-s${HF_SHARD}"
+          git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          temp="$(mktemp -d)"
+          git archive "origin/${branch}" "swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}" | tar -x -C "${temp}"
+          cp -a "${temp}/swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}/." evidence/
+      - name: Install Ollama on this GitHub-hosted runner
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/heavenzfire-ollama.log 2>&1 &)
+          sleep 3
+          ollama pull gemma3:1b
+      - name: Execute real Gemma inference for this shard
+        env:
+          REPLAY_DLQ: ${{ inputs.replay_dlq }}
+        run: |
+          set -euo pipefail
+          node ollama-swarm-runner.mjs \
+            --run-id="${HF_LOGICAL_RUN_ID}" \
+            --wave="${HF_WAVE}" \
+            --shard="${HF_SHARD}" \
+            --shard-count="${{ inputs.shard_count }}" \
+            --evidence-dir=evidence \
+            --replay-dlq="${REPLAY_DLQ}"
+      - name: Persist receipts, checkpoint and DLQ to a dedicated evidence branch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f evidence/receipts.jsonl ]]; then
+            : > evidence/receipts.jsonl
+            : > evidence/dlq.jsonl
+            echo "No inference receipt exists yet; publishing an empty checkpoint branch so a retry cannot mistake missing evidence for completed work."
+          fi
+          snapshot="$(mktemp -d)"
+          cp -a evidence/. "${snapshot}/"
+          branch="evidence/ollama-${HF_LOGICAL_RUN_ID}-w${HF_WAVE}-s${HF_SHARD}"
+          if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            git switch -c "publish-${GITHUB_RUN_ID}" "origin/${branch}"
+          else
+            git fetch origin main
+            git switch -c "publish-${GITHUB_RUN_ID}" origin/main
+          fi
+          destination="swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}"
+          mkdir -p "${destination}"
+          cp -a "${snapshot}/." "${destination}/"
+          git add "${destination}"
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "evidence: Ollama wave ${HF_WAVE} shard ${HF_SHARD}"
+            git push origin "HEAD:refs/heads/${branch}"
+          fi

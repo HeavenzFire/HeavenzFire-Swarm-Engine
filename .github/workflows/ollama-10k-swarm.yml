@@ -1,0 +1,314 @@
+name: HeavenzFire Ollama Gemma 10k Network
+
+on:
+  push:
+    branches:
+      - feat/ollama-github-actions-10k-20261230
+    paths:
+      - ollama-swarm-runner.mjs
+      - ollama-swarm-runner.test.mjs
+      - verify-ollama-wave.mjs
+  workflow_dispatch:
+    inputs:
+      resume_run_id:
+        description: Original GitHub run ID to resume; leave blank for a new logical run
+        required: false
+        type: string
+        default: ''
+      resume_wave:
+        description: First stage to execute or replay from the saved shard checkpoints
+        required: true
+        type: choice
+        options: [none, '144', '1000', '10000']
+        default: none
+      replay_dlq:
+        description: Retry tasks recorded in the DLQ for the selected resume wave
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: heavenzfire-ollama-10k-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate runner syntax
+        run: |
+          node --check ollama-swarm-runner.mjs
+          node --check verify-ollama-wave.mjs
+      - name: Validate resume inputs before any inference dispatch
+        env:
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_WAVE: ${{ inputs.resume_wave || 'none' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${RESUME_RUN_ID}" && "${RESUME_WAVE}" == "none" ]]; then echo 'resume_wave_required'; exit 2; fi
+          if [[ -z "${RESUME_RUN_ID}" && "${RESUME_WAVE}" != "none" ]]; then echo 'resume_run_id_required'; exit 2; fi
+      - name: Run deterministic contract and receipt tests
+        run: node --test ollama-swarm-runner.test.mjs
+
+  wave144:
+    needs: contract-tests
+    if: ${{ !inputs.resume_run_id || inputs.resume_wave == '144' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    uses: ./.github/workflows/ollama-swarm-shard.yml
+    with:
+      wave: 144
+      shard: ${{ matrix.shard }}
+      shard_count: 6
+      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      resume_run_id: ${{ inputs.resume_wave == '144' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
+      replay_dlq: ${{ inputs.replay_dlq || false }}
+
+  gate144:
+    needs: [contract-tests, wave144]
+    if: ${{ always() && needs.contract-tests.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch all 144-wave shard evidence branches
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for shard in 0 1 2 3 4 5; do
+            branch="evidence/ollama-${LOGICAL_RUN_ID}-w144-s${shard}"
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            mkdir -p "evidence/wave-144/shard-${shard}"
+            git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-144/shard-${shard}" |
+              tar -x --strip-components=4 -C "evidence/wave-144/shard-${shard}"
+          done
+      - name: Independently verify the 144 inference receipts and checkpoint gate
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=144 --shard-count=6 --root=evidence
+
+  wave1000:
+    needs: [contract-tests, gate144]
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    uses: ./.github/workflows/ollama-swarm-shard.yml
+    with:
+      wave: 1000
+      shard: ${{ matrix.shard }}
+      shard_count: 20
+      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      resume_run_id: ${{ inputs.resume_wave == '1000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
+      replay_dlq: ${{ inputs.replay_dlq || false }}
+
+  gate1000:
+    needs: [contract-tests, wave1000]
+    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave1000.result == 'success' || inputs.resume_wave == '10000') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch all 1000-wave shard evidence branches
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for shard in $(seq 0 19); do
+            branch="evidence/ollama-${LOGICAL_RUN_ID}-w1000-s${shard}"
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            mkdir -p "evidence/wave-1000/shard-${shard}"
+            git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-1000/shard-${shard}" |
+              tar -x --strip-components=4 -C "evidence/wave-1000/shard-${shard}"
+          done
+      - name: Independently verify the 1000 inference receipts and checkpoint gate
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=20 --root=evidence
+
+  wave10000:
+    needs: [contract-tests, gate1000]
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate1000.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    uses: ./.github/workflows/ollama-swarm-shard.yml
+    with:
+      wave: 10000
+      shard: ${{ matrix.shard }}
+      shard_count: 20
+      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      resume_run_id: ${{ inputs.resume_wave == '10000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
+      replay_dlq: ${{ inputs.replay_dlq || false }}
+
+  gate10000:
+    needs: [contract-tests, wave10000]
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.wave10000.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch all 10000-wave shard evidence branches
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for shard in $(seq 0 19); do
+            branch="evidence/ollama-${LOGICAL_RUN_ID}-w10000-s${shard}"
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            mkdir -p "evidence/wave-10000/shard-${shard}"
+            git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-10000/shard-${shard}" |
+              tar -x --strip-components=4 -C "evidence/wave-10000/shard-${shard}"
+          done
+      - name: Independently verify all 10000 inference receipts and checkpoints
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=10000 --shard-count=20 --root=evidence
+
+  publish-network-evidence:
+    needs: [gate144, gate1000, gate10000]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Collect every available shard evidence branch
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          mkdir -p combined/swarm-evidence/${LOGICAL_RUN_ID}
+          for spec in "144 6" "1000 20" "10000 20"; do
+            read -r wave count <<< "${spec}"
+            for shard in $(seq 0 $((count - 1))); do
+              branch="evidence/ollama-${LOGICAL_RUN_ID}-w${wave}-s${shard}"
+              if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1; then
+                git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+                destination="combined/swarm-evidence/${LOGICAL_RUN_ID}/wave-${wave}/shard-${shard}"
+                mkdir -p "${destination}"
+                git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-${wave}/shard-${shard}" |
+                  tar -x --strip-components=4 -C "${destination}"
+              fi
+            done
+          done
+          if ! find combined/swarm-evidence/${LOGICAL_RUN_ID} -name receipts.jsonl -print -quit | grep -q .; then
+            echo "No shard receipt branches exist; nothing to publish."
+            exit 0
+          fi
+      - name: Write consolidated run summary and publish evidence branch
+        env:
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import crypto from 'node:crypto';
+          const root = path.join('combined','swarm-evidence',process.env.LOGICAL_RUN_ID);
+          const files = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+              const p=path.join(dir,entry.name);
+              if(entry.isDirectory()) walk(p);
+              else if(entry.name==='receipts.jsonl') files.push(p);
+            }
+          }
+          walk(root);
+          const waves = {};
+          let receiptCount=0, inferenceCount=0, failedAttempts=0, dlq=0;
+          const latencies=[], intervals=[], shardIntervals=[], digests=new Set();
+          const attemptedIds=new Set(), completedIds=new Set(), receiptFiles=[], checkpointFiles=[];
+          for(const file of files) {
+            const raw=fs.readFileSync(file,'utf8');
+            const lines=raw.split(/\r?\n/).filter(Boolean);
+            let prev=null, shardStart=Infinity, shardEnd=0;
+            for(const line of lines) {
+              const r=JSON.parse(line);
+              const {receipt_sha256,...unsigned}=r;
+              const hash=crypto.createHash('sha256').update(JSON.stringify(unsigned)).digest('hex');
+              if(hash!==receipt_sha256 || r.previous_receipt_sha256!==prev) throw new Error('receipt_chain_invalid:'+file);
+              prev=receipt_sha256; receiptCount++; attemptedIds.add(r.task_id);
+              const w=String(r.wave); waves[w]??={receipts:0,inferences:0,attempted:new Set(),completed:new Set()};
+              waves[w].receipts++; waves[w].attempted.add(r.task_id);
+              if(r.model!=='gemma3:1b' || r.gemini_calls!==0 || r.paid_calls!==0 || r.provider_route!=='http://127.0.0.1:11434/api/generate') throw new Error('provider_contract_invalid');
+              if(!/^sha256:[a-f0-9]{64}$/.test(r.model_digest)) throw new Error('model_digest_invalid');
+              digests.add(r.model_digest);
+              if(r.inference_executed) {
+                inferenceCount++; waves[w].inferences++; latencies.push(r.latency_ms);
+                const s=Date.parse(r.start_at), e=Date.parse(r.end_at);
+                if(!Number.isFinite(s)||!Number.isFinite(e)||e<s) throw new Error('inference_time_invalid');
+                intervals.push([s,e]); shardStart=Math.min(shardStart,s); shardEnd=Math.max(shardEnd,e);
+              }
+              if(r.status==='completed' && r.exact_output_check) { completedIds.add(r.task_id); waves[w].completed.add(r.task_id); }
+              if(r.status==='failed') failedAttempts++;
+            }
+            if(shardStart<Infinity) shardIntervals.push([shardStart,shardEnd]);
+            receiptFiles.push({path:path.relative(root,file),sha256:crypto.createHash('sha256').update(raw).digest('hex'),receipt_count:lines.length});
+            const checkpointPath=path.join(path.dirname(file),'checkpoint.json');
+            if(fs.existsSync(checkpointPath)) {
+              const bytes=fs.readFileSync(checkpointPath);
+              checkpointFiles.push({path:path.relative(root,checkpointPath),sha256:crypto.createHash('sha256').update(bytes).digest('hex')});
+            }
+            const dlqPath=path.join(path.dirname(file),'dlq.jsonl');
+            if(fs.existsSync(dlqPath)) dlq+=fs.readFileSync(dlqPath,'utf8').split(/\r?\n/).filter(Boolean).length;
+          }
+          const sorted=[...latencies].sort((a,b)=>a-b);
+          const pct=p=>sorted.length?sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)]:null;
+          const overlap=items=>{
+            const events=items.flatMap(([s,e])=>[[s,1],[e,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+            let active=0,max=0; for(const [,d] of events){active+=d;max=Math.max(max,active);} return max;
+          };
+          const first=intervals.length?Math.min(...intervals.map(x=>x[0])):null;
+          const last=intervals.length?Math.max(...intervals.map(x=>x[1])):null;
+          const totalMs=first!==null?last-first:null;
+          const summary={schema:'heavenzfire.ollama-network-summary.v1',logical_run_id:process.env.LOGICAL_RUN_ID,
+            github_run_id:process.env.GITHUB_RUN_ID,source_commit:process.env.GITHUB_SHA,
+            shard_receipt_files:receiptFiles.length,receipt_count:receiptCount,inference_count:inferenceCount,
+            attempted_task_count:attemptedIds.size,completed_task_count:completedIds.size,
+            failed_attempt_receipt_count:failedAttempts,dlq_count:dlq,
+            actual_concurrent_inference:overlap(intervals),actual_concurrent_shards:overlap(shardIntervals),
+            total_ms:totalMs,tasks_per_second:totalMs>0?completedIds.size/(totalMs/1000):0,
+            p50_latency_ms:pct(.5),p95_latency_ms:pct(.95),
+            model:'gemma3:1b',model_digests:[...digests],gemini_calls:0,paid_calls:0,
+            checkpoint_count:checkpointFiles.length,receipt_files:receiptFiles,checkpoint_files:checkpointFiles,waves:{}};
+          for(const [wave,data] of Object.entries(waves)) summary.waves[wave]={receipts:data.receipts,inferences:data.inferences,attempted_tasks:data.attempted.size,completed_tasks:data.completed.size};
+          fs.writeFileSync(path.join(root,'network-summary.json'),JSON.stringify(summary,null,2)+'\n');
+          console.log(JSON.stringify(summary));
+          NODE
+          branch="evidence/ollama-network-${GITHUB_RUN_ID}"
+          git fetch origin main
+          git switch -c "publish-${GITHUB_RUN_ID}" origin/main
+          mkdir -p swarm-evidence
+          cp -a combined/swarm-evidence/${LOGICAL_RUN_ID} swarm-evidence/
+          git add "swarm-evidence/${LOGICAL_RUN_ID}"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "evidence: Ollama Gemma swarm run ${GITHUB_RUN_ID}"
+          git push origin "HEAD:refs/heads/${branch}"
+          echo "EVIDENCE_BRANCH=${branch}"
