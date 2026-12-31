@@ -59,7 +59,10 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     for (const receipt of receipts) {
       if (!verifyReceipt(receipt, previous)) throw new Error(`receipt_chain_invalid_shard_${shard}`);
       previous = receipt.receipt_sha256;
-      if (receipt.run_id !== runId || receipt.wave !== wave || receipt.shard_id !== shard ||
+      const expectedTask = makeTask(runId, wave, receipt.task_sequence);
+      if (receipt.task_id !== expectedTask.taskId || receipt.agent_id !== expectedTask.agentId ||
+          receipt.context_sha256 !== expectedTask.contextSha256 || receipt.independent_context !== expectedTask.context ||
+          receipt.run_id !== runId || receipt.wave !== wave || receipt.shard_id !== shard ||
           receipt.shard_count !== shardCount || receipt.model !== 'gemma3:1b' ||
           !/^sha256:[a-f0-9]{64}$/.test(receipt.model_digest) ||
           receipt.provider_route !== 'http://127.0.0.1:11434/api/generate' ||
@@ -77,7 +80,8 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     }
     const receiptCompletedIds = new Set(receipts.filter((r) => r.status === 'completed' && r.exact_output_check).map((r) => r.task_id));
     if (checkpoint.run_id !== runId || checkpoint.wave !== wave || checkpoint.shard_id !== shard ||
-        checkpoint.last_receipt_sha256 !== previous || checkpoint.wal_sha256 !== sha256(fs.readFileSync(walPath, 'utf8')) ||
+        checkpoint.last_receipt_sha256 !== previous || checkpoint.receipt_count !== receipts.length ||
+        checkpoint.wal_sha256 !== sha256(fs.readFileSync(walPath, 'utf8')) ||
         checkpoint.completed_task_ids.length !== receiptCompletedIds.size ||
         checkpoint.completed_task_ids.some((id) => !receiptCompletedIds.has(id))) {
       throw new Error(`checkpoint_integrity_invalid_shard_${shard}`);
