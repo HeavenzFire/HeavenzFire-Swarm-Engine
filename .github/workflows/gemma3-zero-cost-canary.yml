@@ -20,17 +20,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: heavenzfire-gemma3-zero-cost-canary-${ github.ref }}
+  group: heavenzfire-gemma3-zero-cost-canary-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   gemma-canary:
     name: Gemma 3 1B — 40 real inference tasks
-    if: ${ github.repository == 'HeavenzFire/HeavenzFire-Swarm-Engine' }}
+    if: ${{ github.repository == 'HeavenzFire/HeavenzFire-Swarm-Engine' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      OLLAMA_MODELS: ${ runner.temp }}/ollama-models
+      OLLAMA_MODELS: /home/runner/.ollama/models
       OLLAMA_HOST: 127.0.0.1:11434
     steps:
       - name: Checkout exact triggering commit
@@ -40,8 +40,8 @@ jobs:
 
       - name: Fail closed unless repository is public and run is on the authorized feature branch
         env:
-          REPO_VISIBILITY: ${ github.event.repository.visibility }}
-          REF_NAME: ${ github.ref }}
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          REF_NAME: ${{ github.ref }}
         shell: bash
         run: |
           set -euo pipefail
@@ -106,7 +106,7 @@ jobs:
         env:
           GEMINI_API_KEY: ""
           GOOGLE_API_KEY: ""
-          HF_RUN_ID: gh-${ github.run_id }}-${ github.run_attempt }}
+          HF_RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
         shell: bash
         run: |
           set -euo pipefail
@@ -120,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: gemma3-1b-canary-${ github.run_id }}-${ github.run_attempt }}
+          name: gemma3-1b-canary-${{ github.run_id }}-${{ github.run_attempt }}
           path: gemma-evidence/
           if-no-files-found: warn
           retention-days: 1
