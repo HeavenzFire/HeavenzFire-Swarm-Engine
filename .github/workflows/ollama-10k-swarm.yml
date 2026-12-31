@@ -151,7 +151,7 @@ jobs:
       - name: Fetch all 144-wave shard evidence branches
         env:
           WAVE: 144
-          PERFECTION_144_RUN_ID: 'PENDING'
+          PERFECTION_144_RUN_ID: '53027978025'
           LOGICAL_RUN_ID: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-1000-after-144' || github.ref == 'refs/heads/fix/ollama-10000-after-1000') && format('run-{0}', env.PERFECTION_144_RUN_ID) || (inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id)) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
