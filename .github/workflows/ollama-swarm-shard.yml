@@ -84,8 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -f evidence/receipts.jsonl ]]; then
-            echo "No inference WAL exists; no receipt branch will be published."
-            exit 0
+            : > evidence/receipts.jsonl
+            : > evidence/dlq.jsonl
+            echo "No inference receipt exists yet; publishing an empty checkpoint branch so a retry cannot mistake missing evidence for completed work."
           fi
           snapshot="$(mktemp -d)"
           cp -a evidence/. "${snapshot}/"
