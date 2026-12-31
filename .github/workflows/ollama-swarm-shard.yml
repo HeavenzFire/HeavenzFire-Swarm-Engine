@@ -1,0 +1,82 @@
+name: Ollama Gemma shard
+
+on:
+  workflow_call:
+    inputs:
+      wave:
+        type: number
+        required: true
+      shard:
+        type: number
+        required: true
+      shard_count:
+        type: number
+        required: true
+      resume_run_id:
+        type: string
+        required: false
+        default: ''
+      replay_dlq:
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_KEEP_ALIVE: 30m
+      HF_LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && inputs.resume_run_id || github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare durable shard workspace
+        run: mkdir -p evidence
+      - name: Restore previous shard WAL and checkpoint
+        if: ${{ inputs.resume_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ollama-${{ inputs.resume_run_id }}-wave-${{ inputs.wave }}-shard-${{ inputs.shard }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Install Ollama on this GitHub-hosted runner
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/heavenzfire-ollama.log 2>&1 &)
+          sleep 3
+          ollama pull gemma3:1b
+      - name: Execute real Gemma inference for this shard
+        env:
+          WAVE: ${{ inputs.wave }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
+          REPLAY_DLQ: ${{ inputs.replay_dlq }}
+        run: |
+          set -euo pipefail
+          node ollama-swarm-runner.mjs \
+            --run-id="${HF_LOGICAL_RUN_ID}" \
+            --wave="${WAVE}" \
+            --shard="${SHARD}" \
+            --shard-count="${SHARD_COUNT}" \
+            --evidence-dir=evidence \
+            --replay-dlq="${REPLAY_DLQ}"
+      - name: Upload shard receipts, checkpoint and DLQ for handoff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ollama-${{ github.run_id }}-wave-${{ inputs.wave }}-shard-${{ inputs.shard }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 1
