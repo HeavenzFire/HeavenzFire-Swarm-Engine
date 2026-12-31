@@ -339,15 +339,17 @@ jobs:
           const first=intervals.length?Math.min(...intervals.map(x=>x[0])):null;
           const last=intervals.length?Math.max(...intervals.map(x=>x[1])):null;
           const totalMs=first!==null?last-first:null;
-          const summary={schema:'heavenzfire.ollama-network-summary.v1',WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
-          LOGICAL_RUN_ID:process.env.LOGICAL_RUN_ID,
+          const waveKeys=Object.keys(waves).map(Number).sort((a,b)=>a-b);
+          const summary={schema:'heavenzfire.ollama-network-summary.v1',
+            wave:waveKeys.length===1?waveKeys[0]:null,
+            logical_run_id:process.env.LOGICAL_RUN_ID,
             github_run_id:process.env.GITHUB_RUN_ID,source_commit:process.env.GITHUB_SHA,
             shard_receipt_files:receiptFiles.length,receipt_count:receiptCount,inference_count:inferenceCount,
             attempted_task_count:attemptedIds.size,completed_task_count:completedIds.size,
             failed_attempt_receipt_count:failedAttempts,dlq_count:dlq,
             actual_concurrent_inference:overlap(intervals),actual_concurrent_shards:overlap(shardIntervals),
             total_ms:totalMs,tasks_per_second:totalMs>0?completedIds.size/(totalMs/1000):0,
-            p50_latency_ms:pct(.5),p95_latency_ms:pct(.95),
+            p50_latency_ms:pct(.5),p95_latency_ms:pct(.95),p99_latency_ms:pct(.99),
             model:'gemma3:1b',model_digests:[...digests],gemini_calls:0,paid_calls:0,
             checkpoint_count:checkpointFiles.length,receipt_files:receiptFiles,checkpoint_files:checkpointFiles,waves:{}};
           for(const [wave,data] of Object.entries(waves)) summary.waves[wave]={receipts:data.receipts,inferences:data.inferences,attempted_tasks:data.attempted.size,completed_tasks:data.completed.size};
