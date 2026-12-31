@@ -1,0 +1,88 @@
+{
+  "schema": "heavenzfire.ollama-network-summary.v1",
+  "logical_run_id": "run-53013834179",
+  "github_run_id": "53013834179",
+  "source_commit": "2c5fe5ca35e67b6b9fa7c4e9434f52fc242f247d",
+  "shard_receipt_files": 6,
+  "receipt_count": 286,
+  "inference_count": 286,
+  "attempted_task_count": 97,
+  "completed_task_count": 0,
+  "failed_attempt_receipt_count": 286,
+  "dlq_count": 94,
+  "actual_concurrent_inference": 5,
+  "actual_concurrent_shards": 5,
+  "total_ms": 408535,
+  "tasks_per_second": 0,
+  "p50_latency_ms": 6834,
+  "p95_latency_ms": 10029,
+  "model": "gemma3:1b",
+  "model_digests": [
+    "sha256:97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c"
+  ],
+  "gemini_calls": 0,
+  "paid_calls": 0,
+  "checkpoint_count": 5,
+  "receipt_files": [
+    {
+      "path": "wave-144/shard-0/receipts.jsonl",
+      "sha256": "32097c95d37019cf7668f0e27bff7569a969b928b2e54f4676de52dc7b4fb096",
+      "receipt_count": 72
+    },
+    {
+      "path": "wave-144/shard-1/receipts.jsonl",
+      "sha256": "138f8edef49bec9deae893966305cf0b270b538b2e2d8b94bed54f19a39ae58b",
+      "receipt_count": 60
+    },
+    {
+      "path": "wave-144/shard-2/receipts.jsonl",
+      "sha256": "eef12a77c22f307a635c308195534d40afcde68d230b65bff783f969ae466f7f",
+      "receipt_count": 55
+    },
+    {
+      "path": "wave-144/shard-3/receipts.jsonl",
+      "sha256": "121522426b02c2639739ece97d1eeedc93623d740c870163c9fa4fd79b18a454",
+      "receipt_count": 53
+    },
+    {
+      "path": "wave-144/shard-4/receipts.jsonl",
+      "sha256": "ddef65ca26df0bf7fdd97514c7fd6d533cb756d888cad92782b3f5ddf4a92ce8",
+      "receipt_count": 46
+    },
+    {
+      "path": "wave-144/shard-5/receipts.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_count": 0
+    }
+  ],
+  "checkpoint_files": [
+    {
+      "path": "wave-144/shard-0/checkpoint.json",
+      "sha256": "8a976c85bd0e0c2c71e2ec1b8eabb4a43fec4fd2867095a81e1c96f38f38de59"
+    },
+    {
+      "path": "wave-144/shard-1/checkpoint.json",
+      "sha256": "bb77a124e57d5fbc992d9ec51f7edc70284b46fbc532c9b2aec79a8195d549ff"
+    },
+    {
+      "path": "wave-144/shard-2/checkpoint.json",
+      "sha256": "5a47d28eeacfa51b81268b070de15f1ce4c2ebf50a950e2627c1310d50706f11"
+    },
+    {
+      "path": "wave-144/shard-3/checkpoint.json",
+      "sha256": "b47e4979aba4c5d2e93ed0e055157b9ce3cc39a420ef1680ab550c76d7d39852"
+    },
+    {
+      "path": "wave-144/shard-4/checkpoint.json",
+      "sha256": "00ca02913e630fb5759ea3c7df651de25a8b18c7ce6d8d9a991f1af34e281525"
+    }
+  ],
+  "waves": {
+    "144": {
+      "receipts": 286,
+      "inferences": 286,
+      "attempted_tasks": 97,
+      "completed_tasks": 0
+    }
+  }
+}
