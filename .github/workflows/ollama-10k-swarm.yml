@@ -197,7 +197,7 @@ jobs:
           node-version: '22'
       - name: Fetch all 1000-wave shard evidence branches
         env:
-          PERFECTION_1000_RUN_ID: 'PENDING'
+          PERFECTION_1000_RUN_ID: '53028855364'
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
           RESUME_WAVE: ${{ inputs.resume_wave }}
         run: |
@@ -219,7 +219,7 @@ jobs:
           done
       - name: Independently verify the 1000 inference receipts and checkpoint gate
         env:
-          PERFECTION_1000_RUN_ID: 'PENDING'
+          PERFECTION_1000_RUN_ID: '53028855364'
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
           RESUME_WAVE: ${{ inputs.resume_wave }}
         run: |
