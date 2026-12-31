@@ -77,7 +77,7 @@ jobs:
 
   gate144:
     needs: [contract-tests, wave144]
-    if: ${{ always() && needs.contract-tests.result == 'success' }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave1000.result == 'success' || inputs.resume_wave == '10000') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -165,7 +165,7 @@ jobs:
 
   gate10000:
     needs: [contract-tests, wave10000]
-    if: ${{ always() && needs.contract-tests.result == 'success' }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.wave10000.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
