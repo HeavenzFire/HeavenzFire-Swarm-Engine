@@ -21,7 +21,7 @@ export interface CompoundEquation {
 const algebraic = (
   id: string, agent: string, lhs: string, expression: string, source = `${lhs}=(${expression})`
 ): CompoundEquation => ({
-  id, agent, lhs, expression: source, source, kind: 'algebraic',
+  id, agent, lhs, expression, source, kind: 'algebraic',
   executableExpression: expression,
 });
 
