@@ -3,59 +3,46 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const TASK_TYPES = [
-  'addition', 'parity', 'ordering', 'extraction', 'triage',
-  'comparison', 'lowercase', 'multiplication', 'time_conversion', 'incident_classification'
+  'extract_ticket', 'extract_status', 'extract_owner', 'extract_region',
+  'extract_priority', 'extract_service', 'extract_queue', 'extract_environment',
+  'lowercase', 'multiplication'
 ];
 
 export function sha256(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
 }
 
-export function makeExpectedTask(runId, wave, sequence) {
+export function makeExpectedTask(runId, wave, sequence, shardCount = 1) {
   const taskId = `hf-${runId}-w${wave}-t${String(sequence).padStart(5, '0')}`;
   const agentId = `agent-${runId}-w${wave}-${String(sequence).padStart(5, '0')}`;
   const seed = Buffer.from(sha256(`${runId}|${wave}|${sequence}`), 'hex');
   const pick = (index, min, max) => min + (seed[index] % (max - min + 1));
-  const domain = TASK_TYPES[(sequence - 1) % TASK_TYPES.length];
+  if (!Number.isInteger(shardCount) || shardCount < 1) throw new Error('invalid_task_shard_count');
+  const domain = TASK_TYPES[Math.floor((sequence - 1) / shardCount) % TASK_TYPES.length];
   let problem;
   let expectedAnswer;
   switch (domain) {
-    case 'addition': {
-      const a = pick(0, 1, 20), b = pick(1, 1, 20);
-      problem = `Calculate ${a} + ${b}.`;
-      expectedAnswer = String(a + b);
-      break;
-    }
-    case 'parity': {
-      const value = pick(2, 1, 20);
-      problem = `Classify the integer ${value} as even or odd.`;
-      expectedAnswer = value % 2 === 0 ? 'even' : 'odd';
-      break;
-    }
-    case 'ordering': {
-      const values = [pick(3, 1, 20), pick(4, 1, 20)];
-      problem = `Put the smaller integer first and the larger integer second. Return the two values separated by one comma with no spaces: ${values[0]} and ${values[1]}.`;
-      expectedAnswer = [...values].sort((a, b) => a - b).join(',');
-      break;
-    }
-    case 'extraction': {
-      const statuses = ['active', 'paused', 'pending', 'closed'];
-      const status = statuses[pick(6, 0, statuses.length - 1)];
-      const record = `ticket=HF-${pick(7, 1000, 9999)}; owner=worker-${pick(8, 1, 48)}; status=${status}; region=west`;
-      problem = `Extract the status value from this record: ${record}`;
-      expectedAnswer = status;
-      break;
-    }
-    case 'triage': {
-      const score = pick(9, 1, 10);
-      problem = `Triage severity score ${score}: scores 1-3 are low, 4-7 are medium, and 8-10 are high. Return the label.`;
-      expectedAnswer = score <= 3 ? 'low' : score <= 7 ? 'medium' : 'high';
-      break;
-    }
-    case 'comparison': {
-      const a = pick(10, 1, 20), b = pick(11, 1, 20);
-      problem = `A = ${a}. B = ${b}. Is A greater than B? Return yes if A > B; otherwise return no.`;
-      expectedAnswer = a > b ? 'yes' : 'no';
+    case 'extract_ticket':
+    case 'extract_status':
+    case 'extract_owner':
+    case 'extract_region':
+    case 'extract_priority':
+    case 'extract_service':
+    case 'extract_queue':
+    case 'extract_environment': {
+      const record = {
+        ticket: `HF-${pick(7, 1000, 9999)}`,
+        status: ['active', 'paused', 'pending', 'closed'][pick(6, 0, 3)],
+        owner: `worker-${pick(8, 1, 48)}`,
+        region: ['north', 'south', 'east', 'west'][pick(18, 0, 3)],
+        priority: ['P0', 'P1', 'P2'][pick(19, 0, 2)],
+        service: ['billing', 'identity', 'search', 'storage'][pick(20, 0, 3)],
+        queue: ['triage', 'ops', 'support', 'batch'][pick(21, 0, 3)],
+        environment: ['prod', 'staging', 'dev', 'test'][pick(22, 0, 3)]
+      };
+      const field = domain.replace('extract_', '');
+      problem = `Extract the exact string value of the "${field}" field from this JSON record: ${JSON.stringify(record)}`;
+      expectedAnswer = record[field];
       break;
     }
     case 'lowercase': {
@@ -69,24 +56,6 @@ export function makeExpectedTask(runId, wave, sequence) {
       const a = pick(14, 2, 12), b = pick(15, 2, 12);
       problem = `Calculate ${a} multiplied by ${b}.`;
       expectedAnswer = String(a * b);
-      break;
-    }
-    case 'time_conversion': {
-      const minutes = pick(16, 1, 10);
-      problem = `Convert ${minutes} minutes to seconds. Return the integer only as a string value.`;
-      expectedAnswer = String(minutes * 60);
-      break;
-    }
-    case 'incident_classification': {
-      const cases = [
-        { text: 'The parcel arrived ahead of schedule and every item is present.', answer: 'on_time' },
-        { text: 'The delivery is late and the recipient has not received the parcel.', answer: 'delayed' },
-        { text: 'The parcel arrived but one listed item is missing.', answer: 'incomplete' },
-        { text: 'The outer package and its contents were damaged in transit.', answer: 'damaged' }
-      ];
-      const item = cases[pick(17, 0, cases.length - 1)];
-      problem = `Classify this delivery report as on_time, delayed, incomplete, or damaged: "${item.text}"`;
-      expectedAnswer = item.answer;
       break;
     }
     default:
@@ -106,13 +75,7 @@ export function verifyAnswer(output, task) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const keys = Object.keys(value);
     if (keys.length !== 1 || keys[0] !== 'answer' || typeof value.answer !== 'string') return false;
-    const normalize = answer => {
-      const trimmed = answer.trim();
-      if (task.domain === 'triage' || task.domain === 'incident_classification') return trimmed.toLowerCase();
-      if (task.domain === 'ordering') return trimmed.replace(/\s+/g, '');
-      return trimmed;
-    };
-    return normalize(value.answer) === normalize(task.expectedAnswer);
+    return value.answer.trim() === task.expectedAnswer.trim();
   } catch {
     return false;
   }
@@ -178,14 +141,14 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     for (const receipt of receipts) {
       if (!verifyReceipt(receipt, previous)) throw new Error(`receipt_chain_invalid_shard_${shard}`);
       previous = receipt.receipt_sha256;
-      const expectedTask = makeExpectedTask(runId, wave, receipt.task_sequence);
+      const expectedTask = makeExpectedTask(runId, wave, receipt.task_sequence, shardCount);
       if (receipt.task_id !== expectedTask.taskId || receipt.agent_id !== expectedTask.agentId ||
           receipt.context_sha256 !== expectedTask.contextSha256 || receipt.independent_context !== expectedTask.context ||
           receipt.run_id !== runId || receipt.wave !== wave || receipt.shard_id !== shard ||
           receipt.shard_count !== shardCount || receipt.model !== 'gemma3:1b' ||
           !/^sha256:[a-f0-9]{64}$/.test(receipt.model_digest) ||
           receipt.provider_route !== 'http://127.0.0.1:11434/api/generate' ||
-          receipt.task_type !== expectedTask.domain || receipt.expected_output !== expectedTask.expectedOutput ||
+          receipt.task_type !== expectedTask.domain || receipt.shard_count !== shardCount || receipt.shard_id !== ((receipt.task_sequence - 1) % shardCount) || receipt.expected_output !== expectedTask.expectedOutput ||
           receipt.gemini_calls !== 0 || receipt.paid_calls !== 0 ||
           typeof receipt.agent_id !== 'string' || typeof receipt.task_id !== 'string' ||
           sha256(receipt.output) !== receipt.output_sha256) {
