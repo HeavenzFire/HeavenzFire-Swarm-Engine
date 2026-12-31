@@ -139,10 +139,19 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     const dlqRows = readLines(dlqPath);
     let previous = null;
     for (const receipt of receipts) {
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) ||
+          !Number.isInteger(receipt.task_sequence) || receipt.task_sequence < 1 || receipt.task_sequence > wave ||
+          !['completed', 'failed'].includes(receipt.status) || typeof receipt.inference_executed !== 'boolean' ||
+          (receipt.status === 'completed' && (receipt.inference_executed !== true || receipt.exact_output_check !== true)) ||
+          (receipt.status === 'failed' && (receipt.exact_output_check !== false || receipt.quality_check !== 'failed'))) {
+        throw new Error(`receipt_state_invalid_shard_${shard}`);
+      }
       if (!verifyReceipt(receipt, previous)) throw new Error(`receipt_chain_invalid_shard_${shard}`);
       previous = receipt.receipt_sha256;
       const expectedTask = makeExpectedTask(runId, wave, receipt.task_sequence, shardCount);
-      if (receipt.task_id !== expectedTask.taskId || receipt.agent_id !== expectedTask.agentId ||
+      if (receipt.schema !== 'heavenzfire.ollama-inference-receipt.v1' ||
+          typeof receipt.output !== 'string' || typeof receipt.output_sha256 !== 'string' ||
+          receipt.task_id !== expectedTask.taskId || receipt.agent_id !== expectedTask.agentId ||
           receipt.context_sha256 !== expectedTask.contextSha256 || receipt.independent_context !== expectedTask.context ||
           receipt.run_id !== runId || receipt.wave !== wave || receipt.shard_id !== shard ||
           receipt.shard_count !== shardCount || receipt.model !== 'gemma3:1b' ||
@@ -155,18 +164,36 @@ export function verifyWave({ runId, wave, shardCount, root }) {
         throw new Error(`receipt_contract_invalid_shard_${shard}`);
       }
       if (receipt.inference_executed && (!Number.isFinite(receipt.latency_ms) || receipt.latency_ms < 1 ||
-          !Number.isFinite(Date.parse(receipt.start_at)) || !Number.isFinite(Date.parse(receipt.end_at)))) {
+          !Number.isFinite(Date.parse(receipt.start_at)) || !Number.isFinite(Date.parse(receipt.end_at)) ||
+          Date.parse(receipt.end_at) < Date.parse(receipt.start_at))) {
         throw new Error(`inference_measurement_invalid_shard_${shard}`);
       }
       if (receipt.status === 'completed' && !verifyExact(receipt, expectedTask)) throw new Error(`exact_output_check_failed_shard_${shard}`);
       all.push(receipt);
     }
     const receiptCompletedIds = new Set(receipts.filter((r) => r.status === 'completed' && r.exact_output_check).map((r) => r.task_id));
-    if (checkpoint.run_id !== runId || checkpoint.wave !== wave || checkpoint.shard_id !== shard ||
+    const checkpointCompletedIds = Array.isArray(checkpoint.completed_task_ids) ? checkpoint.completed_task_ids : [];
+    const checkpointDlqIds = Array.isArray(checkpoint.dlq_task_ids) ? checkpoint.dlq_task_ids : [];
+    const checkpointCompletedSet = new Set(checkpointCompletedIds);
+    const checkpointDlqSet = new Set(checkpointDlqIds);
+    const receiptDlqSet = new Set(dlqRows.map((item) => item.task_id));
+    const invalidDlqRows = dlqRows.some((item) => !item || item.status !== 'dlq' ||
+      item.run_id !== runId || item.wave !== wave || item.shard_id !== shard || typeof item.task_id !== 'string');
+    if (checkpoint.schema !== 'heavenzfire.ollama-checkpoint.v1' ||
+        checkpoint.run_id !== runId || checkpoint.wave !== wave || checkpoint.shard_id !== shard ||
+        checkpoint.shard_count !== shardCount ||
         checkpoint.last_receipt_sha256 !== previous || checkpoint.receipt_count !== receipts.length ||
         checkpoint.wal_sha256 !== sha256(fs.readFileSync(walPath, 'utf8')) ||
-        checkpoint.completed_task_ids.length !== receiptCompletedIds.size ||
-        checkpoint.completed_task_ids.some((id) => !receiptCompletedIds.has(id))) {
+        !Array.isArray(checkpoint.completed_task_ids) ||
+        checkpointCompletedSet.size !== checkpointCompletedIds.length ||
+        checkpointCompletedSet.size !== receiptCompletedIds.size ||
+        [...receiptCompletedIds].some((id) => !checkpointCompletedSet.has(id)) ||
+        !Array.isArray(checkpoint.dlq_task_ids) ||
+        checkpointDlqSet.size !== checkpointDlqIds.length ||
+        dlqRows.length !== receiptDlqSet.size ||
+        checkpointDlqSet.size !== receiptDlqSet.size ||
+        [...receiptDlqSet].some((id) => !checkpointDlqSet.has(id)) ||
+        invalidDlqRows) {
       throw new Error(`checkpoint_integrity_invalid_shard_${shard}`);
     }
     dlq.push(...dlqRows);
