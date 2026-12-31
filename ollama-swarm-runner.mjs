@@ -97,7 +97,7 @@ async function modelDigest(fetchImpl) {
 
 export async function runShard({
   runId, wave, shard, shardCount, evidenceDir = 'evidence',
-  fetchImpl = fetch, maxAttempts = 3
+  fetchImpl = fetch, maxAttempts = 3, replayDlq = false
 }) {
   if (!/^[A-Za-z0-9_-]{3,64}$/.test(runId)) throw new Error('invalid_run_id');
   if (![144, 1000, 10000].includes(wave)) throw new Error('invalid_wave');
@@ -134,6 +134,7 @@ export async function runShard({
       failedTasks.delete(task.taskId);
       continue;
     }
+    if (failedTasks.has(task.taskId) && !replayDlq) continue;
     newlyAttempted++;
     let success = false;
     let lastError = 'exact_output_mismatch';
@@ -258,7 +259,8 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
   runShard({
     runId: args['run-id'] || process.env.HF_LOGICAL_RUN_ID,
     wave: Number(args.wave), shard: Number(args.shard), shardCount: Number(args['shard-count']),
-    evidenceDir: args['evidence-dir'] || 'evidence'
+    evidenceDir: args['evidence-dir'] || 'evidence',
+    replayDlq: args['replay-dlq'] === 'true'
   }).then((summary) => {
     console.log(JSON.stringify(summary));
     if (summary.dlq_count > 0 || summary.completed_count !== summary.attempted_count) process.exitCode = 1;
