@@ -109,7 +109,7 @@ export function verifyAnswer(output, task) {
     const normalize = answer => {
       const trimmed = answer.trim();
       if (task.domain === 'triage' || task.domain === 'incident_classification') return trimmed.toLowerCase();
-      if (task.domain === 'ordering') return trimmed.replace(/\\s+/g, '');
+      if (task.domain === 'ordering') return trimmed.replace(/\s+/g, '');
       return trimmed;
     };
     return normalize(value.answer) === normalize(task.expectedAnswer);
