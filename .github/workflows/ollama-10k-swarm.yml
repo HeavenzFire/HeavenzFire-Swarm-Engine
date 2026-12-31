@@ -103,7 +103,7 @@ jobs:
 
   gate100-prerequisite:
     needs: contract-tests
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-144-after-100') || (github.event_name == 'workflow_dispatch' && inputs.resume_wave == '144') }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-144-after-100') || (github.event_name == 'workflow_dispatch' && (inputs.resume_wave == 'none' || inputs.resume_wave == '144')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
