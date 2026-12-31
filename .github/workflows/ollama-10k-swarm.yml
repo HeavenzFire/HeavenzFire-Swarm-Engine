@@ -71,8 +71,7 @@ jobs:
       wave: ${{ inputs.resume_wave == '100' && 100 || 144 }}
       shard: ${{ matrix.shard }}
       shard_count: 6
-      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '144' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -118,8 +117,7 @@ jobs:
       wave: 1000
       shard: ${{ matrix.shard }}
       shard_count: 20
-      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '1000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -165,8 +163,7 @@ jobs:
       wave: 10000
       shard: ${{ matrix.shard }}
       shard_count: 20
-      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '10000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
