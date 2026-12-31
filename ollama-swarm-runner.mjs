@@ -113,7 +113,7 @@ export async function runShard({
   fetchImpl = fetch, maxAttempts = 3, replayDlq = false
 }) {
   if (!/^[A-Za-z0-9_-]{3,64}$/.test(runId)) throw new Error('invalid_run_id');
-  if (![144, 1000, 10000].includes(wave)) throw new Error('invalid_wave');
+  if (![100, 144, 1000, 10000].includes(wave)) throw new Error('invalid_wave');
   if (!Number.isInteger(shard) || !Number.isInteger(shardCount) || shardCount < 1 || shard < 0 || shard >= shardCount) {
     throw new Error('invalid_shard');
   }
