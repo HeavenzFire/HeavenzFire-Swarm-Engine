@@ -75,3 +75,9 @@ This exposes the current integration blocker: several output symbols are reused 
 - Attractor graph source: `HeavenzFire/HeavenzFire`, branch `feat/attractor-topology-preregistered-20261221`, current observed HEAD `8793a82839fcf78ae4cb1134a0e910f44bd9c7d7`. This branch ports the graph metric definitions, not the historical pilot's scientific claims.
 - Separate Living Topology source: `HeavenzFire/HeavenzFire`, branch `feat/pbpk-living-topology-engine-20261219`, current observed HEAD `2524ce3024cf8fb4283b958c799c62ea53eff49a`. Its three parents are previous-state, compartment-lineage, and genesis/owner anchors; its ledger uses three replica shards plus XOR parity for one-stripe recovery. It remains a separate implementation and has not been merged or copied into this engine branch.
 - Historical attractor pilot packet values and reconstruction values are not new measurements from this branch. The pilot's own report classifies it as a reconstruction pilot, not a confirmatory graph-SCC/cycle experiment.
+
+## Current measured contract result
+
+At code commit `0970408618f22c06e25e139e2dff48124bee26ad`, GitHub Actions run `53051705104` completed successfully: 22 tests passed, 0 failed, 0 skipped. The only subsequent commit at the time this note was added changes this README; the evaluator, registry, and topology code are unchanged from the tested commit.
+
+Registry inventory: 64 total records — 57 ordinary algebraic formulas, 5 symbolic-only records, 1 identity, and 1 refusal. This is a source-preservation count, not a count of validated scientific laws.
