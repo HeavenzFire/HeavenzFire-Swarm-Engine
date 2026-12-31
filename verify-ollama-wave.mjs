@@ -105,6 +105,8 @@ export function verifyWave({ runId, wave, shardCount, root }) {
   const completedIds = new Set(all.filter((r) => r.status === 'completed' && r.exact_output_check).map((r) => r.task_id));
   const executed = all.filter((r) => r.inference_executed);
   const digests = [...new Set(all.map((r) => r.model_digest))];
+  const taskTypeCounts = {};
+  for (const receipt of all.filter(r => r.status === 'completed')) taskTypeCounts[receipt.task_type] = (taskTypeCounts[receipt.task_type] || 0) + 1;
   if (completedIds.size !== wave || dlq.length !== 0 || executed.length < wave ||
       digests.length !== 1 || taskIds.size !== wave || agentIds.size !== wave) {
     throw new Error('wave_gate_failed');
@@ -121,6 +123,7 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     actual_concurrent_shards: maxOverlap(shardIntervals),
     total_ms: end - start, tasks_per_second: completedIds.size / ((end - start) / 1000),
     p50_latency_ms: percentile(latencies, 0.50), p95_latency_ms: percentile(latencies, 0.95), p99_latency_ms: percentile(latencies, 0.99),
+    task_type_counts: taskTypeCounts,
     model: 'gemma3:1b', model_digest: digests[0],
     gemini_calls: 0, paid_calls: 0,
     receipts_sha256: sha256(all.map((r) => r.receipt_sha256).join('\n')),
