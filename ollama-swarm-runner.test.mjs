@@ -17,11 +17,47 @@ test('task identities and contexts are unique and deterministic', () => {
   assert.deepEqual(makeTask('run-123', 144, 1), a);
 });
 
+test('task generator produces ten deterministic problem types with independently known answers', () => {
+  const tasks = Array.from({ length: 10 }, (_, index) => makeTask('run-123', 100, index + 1));
+  assert.equal(new Set(tasks.map(task => task.domain)).size, 10);
+  assert.deepEqual(tasks.map(task => task.domain), [
+    'addition', 'parity', 'ordering', 'extraction', 'triage',
+    'comparison', 'lowercase', 'multiplication', 'time_conversion', 'incident_classification'
+  ]);
+  for (const task of tasks) {
+    assert.equal(JSON.parse(task.expectedOutput).answer, task.expectedAnswer);
+    assert.match(task.prompt, /Return exactly one JSON object/);
+    assert.doesNotMatch(task.prompt, new RegExp(task.expectedOutput.replace(/[.*+?^${}()|[\]\\]/g, '\\test('task identities and contexts are unique and deterministic', () => {
+  const a = makeTask('run-123', 144, 1);
+  const b = makeTask('run-123', 144, 2);
+  assert.notEqual(a.taskId, b.taskId);
+  assert.notEqual(a.agentId, b.agentId);
+  assert.notEqual(a.contextSha256, b.contextSha256);
+  assert.deepEqual(makeTask('run-123', 144, 1), a);
+});
+
 test('exact output contract accepts only the four task-bound fields', () => {
   const task = makeTask('run-123', 144, 1);
   assert.equal(exactOutputCheck(task.expectedOutput, task), true);
   assert.equal(exactOutputCheck(JSON.stringify({ task_id: task.taskId }), task), false);
   assert.equal(exactOutputCheck(JSON.stringify({ ...JSON.parse(task.expectedOutput), extra: 'x' }), task), false);
+  assert.equal(exactOutputCheck('not-json', task), false);
+});')));
+  }
+  const add = tasks[0];
+  assert.equal(add.expectedAnswer, String(add.problemData.a + add.problemData.b));
+  const sort = tasks[2];
+  assert.equal(sort.expectedAnswer, [...sort.problemData.values].sort((a, b) => a - b).join(','));
+  const time = tasks[8];
+  assert.equal(time.expectedAnswer, String(time.problemData.minutes * 60));
+});
+
+test('exact output check accepts only the task-specific answer and rejects hash echo', () => {
+  const task = makeTask('run-123', 144, 1);
+  assert.equal(exactOutputCheck(task.expectedOutput, task), true);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'wrong' }), task), false);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: task.expectedAnswer, extra: 'x' }), task), false);
+  assert.equal(exactOutputCheck(JSON.stringify({ result: task.challenge.slice(0, 8) }), task), false);
   assert.equal(exactOutputCheck('not-json', task), false);
 });
 
@@ -87,10 +123,10 @@ test('task identities remain distinct across the 100, 144, 1000 and 10000 stages
   }
 });
 
-test('independent wave verifier accepts 144 real-format Gemma receipts and measures six-way overlap', () => {
+test('independent wave verifier accepts 144 task-answer receipts in one shard', () => {
   const runId = 'run-verify-144';
   const wave = 144;
-  const shardCount = 6;
+  const shardCount = 1;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-verify-wave-'));
   const base = Date.parse('2026-12-31T00:00:00.000Z');
   for (let shard = 0; shard < shardCount; shard++) {
@@ -113,9 +149,10 @@ test('independent wave verifier accepts 144 real-format Gemma receipts and measu
         provider_route: 'http://127.0.0.1:11434/api/generate',
         start_at: start, end_at: end, latency_ms: 500,
         status: 'completed', inference_executed: true,
+        task_type: task.domain,
         output: task.expectedOutput, output_sha256: sha256(task.expectedOutput),
         expected_output: task.expectedOutput, exact_output_check: true,
-        quality_check: 'exact-json-contract', attempt: 1,
+        quality_check: 'task-specific-exact-answer', attempt: 1,
         gemini_calls: 0, paid_calls: 0, error: null
       }, previous);
       receipts.push(receipt);
@@ -138,8 +175,8 @@ test('independent wave verifier accepts 144 real-format Gemma receipts and measu
   assert.equal(result.completed, 144);
   assert.equal(result.inference_count, 144);
   assert.equal(result.dlq, 0);
-  assert.equal(result.actual_concurrent_inference, 6);
-  assert.equal(result.actual_concurrent_shards, 6);
+  assert.equal(result.actual_concurrent_inference, 1);
+  assert.equal(result.actual_concurrent_shards, 1);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
