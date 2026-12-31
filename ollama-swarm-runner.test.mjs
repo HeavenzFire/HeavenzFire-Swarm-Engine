@@ -113,6 +113,12 @@ test('144 wave is pinned to the independently verified 100-task gate run', () =>
   assert.match(workflow, /needs\.gate100-prerequisite\.result == 'success'/);
 });
 
+test('1000 wave is pinned to the independently verified 144-task gate run', () => {
+  const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /PERFECTION_144_RUN_ID: '53027978025'/);
+  assert.match(workflow, /needs\.gate144\.result == 'success'/);
+});
+
 test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
   assert.match(workflow, /runs-on:\s*ubuntu-latest/);
