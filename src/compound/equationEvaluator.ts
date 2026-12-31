@@ -1,3 +1,5 @@
+import { COMPOUND_EQUATIONS } from './equationRegistry.ts';
+
 export type NumericBindings = Readonly<Record<string, number>>;
 
 export class EquationEvaluationError extends Error {
@@ -83,8 +85,11 @@ export function evaluateRealExpression(source: string, bindings: NumericBindings
 
   function parseProduct(): number {
     let value = parsePrimary();
-    while (peek().kind === 'operator' && (peek() as {value:string}).value.match(/^[*/]$/)) {
-      const op = consume() as { kind: 'operator'; value: '*' | '/' };
+    while (peek().kind === 'operator' && peek().value !== '+' && peek().value !== '-' && peek().value !== ')') {
+      const op = consume();
+      if (op.kind !== 'operator' || (op.value !== '*' && op.value !== '/')) {
+        throw new EquationEvaluationError('Unexpected operator.');
+      }
       const rhs = parsePrimary();
       if (op.value === '/' && rhs === 0) throw new EquationEvaluationError('Division by zero.');
       value = op.value === '*' ? value * rhs : value / rhs;
@@ -95,8 +100,9 @@ export function evaluateRealExpression(source: string, bindings: NumericBindings
 
   function parseSum(): number {
     let value = parseProduct();
-    while (peek().kind === 'operator' && (peek() as {value:string}).value.match(/^[+-]$/)) {
-      const op = consume() as { kind: 'operator'; value: '+' | '-' };
+    while (peek().kind === 'operator' && (peek().value === '+' || peek().value === '-')) {
+      const op = consume();
+      if (op.kind !== 'operator') throw new EquationEvaluationError('Unexpected operator.');
       const rhs = parseProduct();
       value = op.value === '+' ? value + rhs : value - rhs;
       if (!Number.isFinite(value)) throw new EquationEvaluationError('Expression result is not finite.');
@@ -108,4 +114,25 @@ export function evaluateRealExpression(source: string, bindings: NumericBindings
   if (peek().kind !== 'eof') throw new EquationEvaluationError('Unexpected trailing input.');
   if (!Number.isFinite(result)) throw new EquationEvaluationError('Expression result is not finite.');
   return result;
+}
+
+export function evaluateCompoundEquation(id: string, bindings: NumericBindings): number {
+  const equation = COMPOUND_EQUATIONS.find((item) => item.id === id);
+  if (!equation) throw new EquationEvaluationError(`Unknown equation ID: ${id}`);
+  if (!equation.executableExpression) {
+    throw new EquationEvaluationError(`Equation ${id} is ${equation.kind} and is not supported by the real-arithmetic evaluator.`);
+  }
+  return evaluateRealExpression(equation.executableExpression, bindings);
+}
+
+export function evaluateAgentEquations(agent: string, bindings: NumericBindings): Record<string, number> {
+  const equations = COMPOUND_EQUATIONS.filter((item) => item.agent === agent);
+  if (equations.length === 0) throw new EquationEvaluationError(`Unknown agent: ${agent}`);
+  const results: Record<string, number> = {};
+  for (const equation of equations) {
+    if (equation.lhs && equation.executableExpression) {
+      results[equation.lhs] = evaluateRealExpression(equation.executableExpression, bindings);
+    }
+  }
+  return results;
 }
