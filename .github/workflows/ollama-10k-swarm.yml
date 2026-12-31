@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/ollama-github-actions-10k-20261230
+      - fix/ollama-100-perfection
     paths:
       - ollama-swarm-runner.mjs
       - ollama-swarm-runner.test.mjs
@@ -58,9 +59,50 @@ jobs:
       - name: Run deterministic contract and receipt tests
         run: node --test ollama-swarm-runner.test.mjs
 
+  wave100:
+    needs: contract-tests
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-100-perfection' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        shard: [0]
+    uses: ./.github/workflows/ollama-swarm-shard.yml
+    with:
+      wave: 100
+      shard: ${{ matrix.shard }}
+      shard_count: 1
+      LOGICAL_RUN_ID: ${{ format('run-{0}', github.run_id) }}
+      resume_run_id: ''
+      replay_dlq: false
+
+  gate100:
+    needs: [contract-tests, wave100]
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.wave100.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch the 100-task perfection-gate evidence
+        env:
+          LOGICAL_RUN_ID: ${{ format('run-{0}', github.run_id) }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/wave-100/shard-0
+          branch="evidence/ollama-${LOGICAL_RUN_ID}-w100-s0"
+          git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-100/shard-0" |
+            tar -x --strip-components=4 -C evidence/wave-100/shard-0
+      - name: Independently verify all 100 Gemma inference receipts
+        env:
+          LOGICAL_RUN_ID: ${{ format('run-{0}', github.run_id) }}
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=100 --shard-count=1 --root=evidence
+
   wave144:
     needs: contract-tests
-    if: ${{ !inputs.resume_run_id || inputs.resume_wave == '144' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (!inputs.resume_run_id || inputs.resume_wave == '144') }}
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -77,7 +119,7 @@ jobs:
 
   gate144:
     needs: [contract-tests, wave144]
-    if: ${{ always() && needs.contract-tests.result == 'success' }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.wave144.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +148,7 @@ jobs:
 
   wave1000:
     needs: [contract-tests, gate144]
-    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && inputs.resume_wave != '100' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && inputs.resume_wave != '100' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
     strategy:
       fail-fast: false
       max-parallel: 5
