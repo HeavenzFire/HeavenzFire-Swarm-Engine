@@ -46,3 +46,13 @@ test('WAL recovery verifies every durable receipt in order', () => {
   assert.throws(() => readWal(file), /receipt_chain_integrity_failure/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('workflow is Gemma-only and uses public standard GitHub runners', () => {
+  const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /runs-on:\s*ubuntu-latest/);
+  assert.match(workflow, /gemma3:1b/);
+  assert.match(workflow, /144/);
+  assert.match(workflow, /1000/);
+  assert.match(workflow, /10000/);
+  assert.doesNotMatch(workflow, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|GOOGLE_API_KEY|llama\.cpp|llamacpp/i);
+});
