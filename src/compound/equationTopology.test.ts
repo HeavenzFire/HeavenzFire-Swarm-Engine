@@ -34,3 +34,16 @@ test('unproduced symbols remain explicit external inputs', () => {
   const lilith = topology.records.find((item) => item.equationId === 'lilith-luxe.L');
   assert.ok(lilith?.externalInputs.includes('B'));
 });
+
+test('high-collision symbols remain ambiguous while unique dependencies remain addressable', () => {
+  const topology = buildCompoundEquationTopology();
+  for (const symbol of ['A', 'C', 'F', 'I', 'M', 'P', 'S', 'T']) {
+    assert.ok(topology.ambiguousSymbols.some((item) => item.symbol === symbol), symbol);
+  }
+  const hipatia = topology.records.find((item) => item.equationId === 'hipatia.M');
+  assert.ok(hipatia?.uniqueDependencies.some((item) => item.symbol === 'O'));
+  assert.ok(hipatia?.ambiguousDependencies.some((item) => item.symbol === 'A'));
+  const mekut = topology.records.find((item) => item.equationId === 'mekut.F');
+  assert.ok(mekut?.uniqueDependencies.some((item) => item.symbol === 'E'));
+  assert.ok(mekut?.uniqueDependencies.some((item) => item.symbol === 'R'));
+});
