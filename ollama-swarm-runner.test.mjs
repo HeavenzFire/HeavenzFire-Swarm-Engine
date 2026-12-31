@@ -149,5 +149,5 @@ test('consolidated evidence publisher derives the actual wave and reports p99', 
   assert.match(workflow, /wave:waveKeys\.length===1\?waveKeys\[0\]:null/);
   assert.match(workflow, /logical_run_id:process\.env\.LOGICAL_RUN_ID/);
   assert.match(workflow, /p99_latency_ms:pct\(\.99\)/);
-  assert.doesNotMatch(workflow, /WAVE:\s*\$\{\{\s*inputs\.resume_wave/);
+  assert.match(workflow, /const summary=\{schema:'heavenzfire\.ollama-network-summary\.v1',\s*wave:waveKeys/);
 });
