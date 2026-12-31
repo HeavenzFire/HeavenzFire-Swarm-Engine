@@ -107,6 +107,12 @@ test('WAL recovery verifies every durable receipt in order', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('144 wave is pinned to the independently verified 100-task gate run', () => {
+  const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /PERFECTION_RUN_ID: '53027152035'/);
+  assert.match(workflow, /needs\.gate100-prerequisite\.result == 'success'/);
+});
+
 test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
   assert.match(workflow, /runs-on:\s*ubuntu-latest/);
