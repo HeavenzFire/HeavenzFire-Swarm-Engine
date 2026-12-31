@@ -86,7 +86,7 @@ const DEFAULT_NODES: InferenceNodeState[] = [
     enabled: true,
     completedCount: 0,
     failedCount: 0,
-  },,
+  },
   {
     id: 'llama31-ollama-node',
     name: 'Meta Llama 3.1 8B Instruct',
