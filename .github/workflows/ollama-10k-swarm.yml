@@ -73,7 +73,7 @@ jobs:
       wave: 100
       shard: ${{ matrix.shard }}
       shard_count: 1
-      LOGICAL_RUN_ID: ${{ format('run-{0}', github.run_id) }}
+      LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -101,9 +101,30 @@ jobs:
           LOGICAL_RUN_ID: ${{ format('run-{0}', github.run_id) }}
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=100 --shard-count=1 --root=evidence
 
-  wave144:
+  gate100-prerequisite:
     needs: contract-tests
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-144-after-100') || (github.event_name == 'workflow_dispatch' && (inputs.resume_wave == 'none' || inputs.resume_wave == '144')) }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-144-after-100') || (github.event_name == 'workflow_dispatch' && inputs.resume_wave == '144') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Independently re-verify the completed 100-task perfection gate
+        env:
+          PERFECTION_RUN_ID: 'PENDING'
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/wave-100/shard-0
+          branch="evidence/ollama-run-${PERFECTION_RUN_ID}-w100-s0"
+          git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          git archive "origin/${branch}" "swarm-evidence/run-${PERFECTION_RUN_ID}/wave-100/shard-0" |
+            tar -x --strip-components=4 -C evidence/wave-100/shard-0
+          node verify-ollama-wave.mjs --run-id="run-${PERFECTION_RUN_ID}" --wave=100 --shard-count=1 --root=evidence
+
+  wave144:
+    needs: [contract-tests, gate100-prerequisite]
+    if: ${{ needs.contract-tests.result == 'success' && needs.gate100-prerequisite.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-144-after-100') || (github.event_name == 'workflow_dispatch' && (inputs.resume_wave == 'none' || inputs.resume_wave == '144'))) }}
     strategy:
       fail-fast: false
       max-parallel: 1
