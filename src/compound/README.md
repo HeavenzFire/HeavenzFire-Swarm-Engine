@@ -68,3 +68,10 @@ node --experimental-strip-types --test src/compound/equationEvaluator.test.ts sr
 `equationTopology.ts` derives a graph from the formula registry without assigning semantic meanings to symbols. A symbol with one executable producer is a unique dependency; a symbol with multiple producers is marked ambiguous; a symbol whose only producer is symbolic-only is marked blocked; and a symbol with no producer is an external input. No producer is selected by name, agent order, or guesswork.
 
 This exposes the current integration blocker: several output symbols are reused across agents (for example `F`, `C`, `M`, and `T`). The formulas therefore cannot safely be chained as one global namespace until the variable dictionary and agent-scoped binding rules are specified. The topology report makes these ambiguities visible instead of hiding them in runtime routing.
+
+## Project anchor and source lineage
+
+- Owner-supplied 10K anchor: run39; 10,000 receipts; DLQ 0; `gemma3:1b`; zero paid. This branch does not rerun or alter that execution.
+- Attractor graph source: `HeavenzFire/HeavenzFire`, branch `feat/attractor-topology-preregistered-20261221`, current observed HEAD `8793a82839fcf78ae4cb1134a0e910f44bd9c7d7`. This branch ports the graph metric definitions, not the historical pilot's scientific claims.
+- Separate Living Topology source: `HeavenzFire/HeavenzFire`, branch `feat/pbpk-living-topology-engine-20261219`, current observed HEAD `2524ce3024cf8fb4283b958c799c62ea53eff49a`. Its three parents are previous-state, compartment-lineage, and genesis/owner anchors; its ledger uses three replica shards plus XOR parity for one-stripe recovery. It remains a separate implementation and has not been merged or copied into this engine branch.
+- Historical attractor pilot packet values and reconstruction values are not new measurements from this branch. The pilot's own report classifies it as a reconstruction pilot, not a confirmatory graph-SCC/cycle experiment.
