@@ -59,6 +59,9 @@ export function evaluateRealExpression(source: string, bindings: NumericBindings
     const token = consume();
     if (token.kind === 'number') return token.value;
     if (token.kind === 'identifier') {
+      if (peek().kind === 'operator' && peek().value === '(') {
+        throw new EquationEvaluationError(`Unsupported function call: ${token.value}`);
+      }
       if (!Object.prototype.hasOwnProperty.call(bindings, token.value)) {
         throw new EquationEvaluationError(`Missing binding: ${token.value}`);
       }
