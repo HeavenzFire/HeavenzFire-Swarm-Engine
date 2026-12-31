@@ -6,6 +6,7 @@ on:
       - hardening/strict-10k-receipt-contract-20261231
     paths:
       - verify-ollama-wave.mjs
+      - verify-ollama-wave.test.mjs
       - .github/workflows/strict-10k-evidence-replay.yml
 
 permissions:
@@ -20,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run adversarial receipt contract tests
+        run: node --test verify-ollama-wave.test.mjs
       - name: Fetch the 40 persisted evidence shards
         shell: bash
         run: |
