@@ -1,6 +1,9 @@
 name: HeavenzFire Independent Gemini Agents (Main Promotion Ready)
 
 on:
+  push:
+    branches:
+      - hardbake/swarm-engine-bootstrap-20261230
   workflow_dispatch:
     inputs:
       approve_live_inference:
@@ -74,6 +77,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      shard_matrix: ${{ steps.matrix.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -85,6 +90,13 @@ jobs:
         run: node --test UnifiedField/OnlineSwarm/gemini-canary-runner.test.mjs
       - name: Workflow dispatch safety contract
         run: node --test UnifiedField/OnlineSwarm/workflow-contract.test.mjs
+      - name: Independent workflow fail-closed contract
+        run: node --test UnifiedField/OnlineSwarm/independent-workflow-contract.test.mjs
+      - id: matrix
+        env:
+          SHARD_COUNT: ${{ inputs.shard_count || 1 }}
+        run: |
+          node -e "const n=Number(process.env.SHARD_COUNT);if(!Number.isInteger(n)||n<1||n>256)process.exit(2);require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'value='+JSON.stringify({shard:Array.from({length:n},(_,i)=>i)})+'\\n')"
       - name: Existing orchestration tests
         run: node --experimental-strip-types --test src/engine/*.test.ts
       - name: DevPlugin contracts
@@ -94,6 +106,10 @@ jobs:
 
   live-gemini:
     needs: verify
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJSON(needs.verify.outputs.shard_matrix) }}
     if: ${{ github.ref == 'refs/heads/main' && inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 && inputs.tasks_per_shard >= 20 && inputs.tasks_per_shard <= 25 && inputs.shard_count >= 1 && inputs.shard_count <= 256 && inputs.max_parallel >= 1 && inputs.max_parallel <= 64 }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -123,6 +139,7 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           HF_GEMINI_MODEL: ${{ inputs.model }}
           HF_TASKS_PER_SHARD: ${{ inputs.tasks_per_shard }}
+          HF_SHARD: ${{ matrix.shard }}
           HF_SHARD_COUNT: ${{ inputs.shard_count }}
           HF_MAX_PARALLEL: ${{ inputs.max_parallel }}
           HF_TOTAL_RPM: ${{ inputs.total_rpm }}
@@ -131,7 +148,7 @@ jobs:
           HF_BUDGET_USD: ${{ inputs.budget_usd }}
           HF_RUN_ID: ${{ github.run_id }}
           HF_RUN_ATTEMPT: ${{ github.run_attempt }}
-          HF_EVIDENCE_DIR: gemini-evidence
+          HF_EVIDENCE_DIR: gemini-evidence/shard-${{ matrix.shard }}
         run: |
           set -euo pipefail
           test -n "${GEMINI_API_KEY:-}${GOOGLE_API_KEY:-}"
@@ -140,7 +157,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: independent-gemini-evidence-${{ github.run_id }}
+          name: independent-gemini-evidence-${{ github.run_id }}-shard-${{ matrix.shard }}
           path: gemini-evidence/
           if-no-files-found: warn
           retention-days: 30
