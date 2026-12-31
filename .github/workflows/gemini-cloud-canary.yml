@@ -1,0 +1,165 @@
+name: Gemini Cloud Canary (Online Quota-Gated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Execution scale gate: canary (20-25), wave (up to 1000), full_10k (up to 10000)'
+        required: true
+        type: choice
+        default: canary
+        options:
+          - canary
+          - wave
+          - full_10k
+      model:
+        description: 'Google AI Studio model ID (live-verified default: gemini-3.5-flash-lite)'
+        required: true
+        type: string
+        default: gemini-3.5-flash-lite
+      total_tasks:
+        description: 'Total logical tasks across matrix shards (1-10000)'
+        required: true
+        type: string
+        default: '25'
+      batch_size:
+        description: 'Tasks per batch wave (target 20-25)'
+        required: true
+        type: string
+        default: '25'
+      concurrency:
+        description: 'Requested concurrent workers per shard (1-64, gated by RPM/TPM)'
+        required: true
+        type: string
+        default: '32'
+      matrix_shards:
+        description: 'Parallel matrix shards (hard-capped at 256)'
+        required: true
+        type: string
+        default: '1'
+      timeout_ms:
+        description: 'Per-request inference timeout in ms (target 8000-10000)'
+        required: true
+        type: string
+        default: '10000'
+      rpm_limit:
+        description: 'Per-shard RPM ceiling (14 safe Free Tier default; raise on paid tier)'
+        required: true
+        type: string
+        default: '14'
+      tpm_limit:
+        description: 'Per-shard TPM ceiling (rolling 60s window)'
+        required: true
+        type: string
+        default: '250000'
+      max_budget_usd:
+        description: 'Hard USD spend ceiling (0 = Free Tier / no paid authorization)'
+        required: true
+        type: string
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-cloud-canary-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Pre-Flight Credential & Matrix Safety Gate
+    runs-on: ubuntu-latest
+    outputs:
+      shards_json: ${{ steps.plan.outputs.shards_json }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      total_tasks: ${{ steps.plan.outputs.total_tasks }}
+      run_id: ${{ steps.plan.outputs.run_id }}
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify GEMINI_API_KEY secret is configured (never disclosed)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "${GEMINI_API_KEY}" ] || [ "${GEMINI_API_KEY}" = "MY_GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY secret is missing or placeholder. Refusing dispatch (0 simulated workers)."
+            exit 1
+          fi
+          echo "GEMINI_API_KEY secret present in runner environment (length check passed, value never printed)."
+
+      - name: Install @google/genai SDK
+        run: npm install --no-save @google/genai@^2.4.0
+
+      - name: Validate scale, RPM/TPM, budget, matrix cap (<=256), and run live admission probe
+        id: plan
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node scripts/gemini-cloud-canary.mjs \
+            --preflight \
+            --mode "${{ inputs.mode }}" \
+            --model "${{ inputs.model }}" \
+            --total-tasks "${{ inputs.total_tasks }}" \
+            --batch-size "${{ inputs.batch_size }}" \
+            --concurrency "${{ inputs.concurrency }}" \
+            --matrix-shards "${{ inputs.matrix_shards }}" \
+            --timeout-ms "${{ inputs.timeout_ms }}" \
+            --rpm-limit "${{ inputs.rpm_limit }}" \
+            --tpm-limit "${{ inputs.tpm_limit }}" \
+            --max-budget-usd "${{ inputs.max_budget_usd }}" \
+            --run-id "gh-${{ github.run_id }}-${{ github.run_attempt }}"
+
+  execute_shard:
+    name: Gemini Shard ${{ matrix.shard }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 64
+      matrix:
+        shard: ${{ fromJson(needs.preflight.outputs.shards_json) }}
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install @google/genai SDK
+        run: npm install --no-save @google/genai@^2.4.0
+
+      - name: Execute quota-gated online Gemini inference shard
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node scripts/gemini-cloud-canary.mjs \
+            --mode "${{ inputs.mode }}" \
+            --model "${{ inputs.model }}" \
+            --total-tasks "${{ needs.preflight.outputs.total_tasks }}" \
+            --batch-size "${{ inputs.batch_size }}" \
+            --concurrency "${{ inputs.concurrency }}" \
+            --matrix-shards "${{ needs.preflight.outputs.shard_count }}" \
+            --shard-index "${{ matrix.shard }}" \
+            --timeout-ms "${{ inputs.timeout_ms }}" \
+            --rpm-limit "${{ inputs.rpm_limit }}" \
+            --tpm-limit "${{ inputs.tpm_limit }}" \
+            --max-budget-usd "${{ inputs.max_budget_usd }}" \
+            --run-id "${{ needs.preflight.outputs.run_id }}" \
+            --out-dir ".canary-out/shard-${{ matrix.shard }}"
+
+      - name: Upload immutable WAL receipts, DLQ, and manifest artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-canary-shard-${{ matrix.shard }}-${{ needs.preflight.outputs.run_id }}
+          path: .canary-out/shard-${{ matrix.shard }}/
+          if-no-files-found: error
+          retention-days: 30
