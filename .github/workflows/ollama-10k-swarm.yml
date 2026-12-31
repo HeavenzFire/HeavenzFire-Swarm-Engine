@@ -112,7 +112,7 @@ jobs:
           node-version: '22'
       - name: Independently re-verify the completed 100-task perfection gate
         env:
-          PERFECTION_RUN_ID: 'PENDING'
+          PERFECTION_RUN_ID: '53027152035'
         run: |
           set -euo pipefail
           mkdir -p evidence/wave-100/shard-0
