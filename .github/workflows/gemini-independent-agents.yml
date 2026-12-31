@@ -42,10 +42,10 @@ on:
         type: number
         default: 1
       max_parallel:
-        description: Maximum concurrent agent requests (1-64)
+        description: Maximum concurrent agent requests (32-64)
         required: true
         type: number
-        default: 1
+        default: 32
       total_rpm:
         description: Verified total project requests per minute (zero blocks)
         required: true
@@ -108,9 +108,9 @@ jobs:
     needs: verify
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.max_parallel || 1 }}
+      max-parallel: ${{ inputs.max_parallel || 32 }}
       matrix: ${{ fromJSON(needs.verify.outputs.shard_matrix) }}
-    if: ${{ github.ref == 'refs/heads/main' && inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 && inputs.tasks_per_shard >= 20 && inputs.tasks_per_shard <= 25 && inputs.shard_count >= 1 && inputs.shard_count <= 256 && inputs.max_parallel >= 1 && inputs.max_parallel <= 64 }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 && inputs.tasks_per_shard >= 20 && inputs.tasks_per_shard <= 25 && inputs.shard_count >= 1 && inputs.shard_count <= 256 && inputs.max_parallel >= 32 && inputs.max_parallel <= 64 }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -140,6 +140,7 @@ jobs:
           HF_GEMINI_MODEL: ${{ inputs.model }}
           HF_TASKS_PER_SHARD: ${{ inputs.tasks_per_shard }}
           HF_SHARD: ${{ matrix.shard }}
+          HF_SHARD_COUNT: ${{ inputs.shard_count }}
           HF_SHARD_COUNT: ${{ inputs.shard_count }}
           HF_MAX_PARALLEL: ${{ inputs.max_parallel }}
           HF_TOTAL_RPM: ${{ inputs.total_rpm }}
