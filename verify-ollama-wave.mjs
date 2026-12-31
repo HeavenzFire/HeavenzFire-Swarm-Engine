@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeTask, sha256, verifyReceipt } from './ollama-swarm-runner.mjs';
+import { makeTask, exactOutputCheck, sha256, verifyReceipt } from './ollama-swarm-runner.mjs';
 
 function readLines(file) {
   if (!fs.existsSync(file)) return [];
@@ -22,14 +22,11 @@ function maxOverlap(intervals) {
   for (const [, delta] of events) { active += delta; maximum = Math.max(maximum, active); }
   return maximum;
 }
-function verifyExact(receipt) {
+function verifyExact(receipt, expectedTask) {
   if (sha256(receipt.output) !== receipt.output_sha256) return false;
-  if (!receipt.exact_output_check) return false;
-  const output = JSON.parse(receipt.output);
-  const expected = JSON.parse(receipt.expected_output);
-  const keys = Object.keys(output).sort();
-  return keys.length === 1 && keys.join(',') === 'result' &&
-    keys.every((key) => output[key] === expected[key]);
+  if (!receipt.exact_output_check || receipt.expected_output !== expectedTask.expectedOutput ||
+      receipt.task_type !== expectedTask.domain || receipt.quality_check !== 'task-specific-exact-answer') return false;
+  return exactOutputCheck(receipt.output, expectedTask);
 }
 
 function parseArgs(argv) {
@@ -66,6 +63,7 @@ export function verifyWave({ runId, wave, shardCount, root }) {
           receipt.shard_count !== shardCount || receipt.model !== 'gemma3:1b' ||
           !/^sha256:[a-f0-9]{64}$/.test(receipt.model_digest) ||
           receipt.provider_route !== 'http://127.0.0.1:11434/api/generate' ||
+          receipt.task_type !== expectedTask.domain || receipt.expected_output !== expectedTask.expectedOutput ||
           receipt.gemini_calls !== 0 || receipt.paid_calls !== 0 ||
           typeof receipt.agent_id !== 'string' || typeof receipt.task_id !== 'string' ||
           sha256(receipt.output) !== receipt.output_sha256) {
@@ -75,7 +73,7 @@ export function verifyWave({ runId, wave, shardCount, root }) {
           !Number.isFinite(Date.parse(receipt.start_at)) || !Number.isFinite(Date.parse(receipt.end_at)))) {
         throw new Error(`inference_measurement_invalid_shard_${shard}`);
       }
-      if (receipt.status === 'completed' && !verifyExact(receipt)) throw new Error(`exact_output_check_failed_shard_${shard}`);
+      if (receipt.status === 'completed' && !verifyExact(receipt, expectedTask)) throw new Error(`exact_output_check_failed_shard_${shard}`);
       all.push(receipt);
     }
     const receiptCompletedIds = new Set(receipts.filter((r) => r.status === 'completed' && r.exact_output_check).map((r) => r.task_id));
@@ -122,7 +120,7 @@ export function verifyWave({ runId, wave, shardCount, root }) {
     actual_concurrent_inference: maxOverlap(intervals),
     actual_concurrent_shards: maxOverlap(shardIntervals),
     total_ms: end - start, tasks_per_second: completedIds.size / ((end - start) / 1000),
-    p50_latency_ms: percentile(latencies, 0.50), p95_latency_ms: percentile(latencies, 0.95),
+    p50_latency_ms: percentile(latencies, 0.50), p95_latency_ms: percentile(latencies, 0.95), p99_latency_ms: percentile(latencies, 0.99),
     model: 'gemma3:1b', model_digest: digests[0],
     gemini_calls: 0, paid_calls: 0,
     receipts_sha256: sha256(all.map((r) => r.receipt_sha256).join('\n')),
