@@ -8,7 +8,6 @@ on:
       - ollama-swarm-runner.mjs
       - ollama-swarm-runner.test.mjs
       - verify-ollama-wave.mjs
-      - .github/workflows/ollama-swarm-shard.yml
   workflow_dispatch:
     inputs:
       resume_run_id:
