@@ -19,7 +19,7 @@ The bootstrap preserves the repository's pre-existing UI, server, TypeScript eng
 - `companion_safety/runtime_gate.cjs` — movement safety gate. Physical actuation remains disabled.
 - `integrations/DevPlugin/` — DevPlugin adapter, manifest, schemas, and tests.
 - `.github/workflows/gemini-online-swarm.yml` — 20-task / one-shard online canary workflow.
-- `.github/workflows/gemini-cloud-canary.yml` — legacy workflow explicitly disabled; use the new workflow only.
+- `.github/workflows/gemini-cloud-canary.yml` — disabled on this feature branch only. The untouched `main` copy remains active, has nonzero RPM/TPM defaults, and performs a live Gemini preflight; do not dispatch that legacy workflow.
 
 ## Gemini → Avatar Body contract
 
@@ -52,7 +52,7 @@ The free-tier checkbox is not proof of billing status. Do not interpret a succes
 
 ## Dispatch availability constraint
 
-GitHub's `workflow_dispatch` event requires the workflow file to exist on the repository's default branch. This branch-only bootstrap does not write to or merge into `main`. Therefore this workflow is prepared and testable on the feature branch, but cannot be dispatched from this repository until the owner separately authorizes making the workflow available on the default branch. Do not bypass that requirement.
+GitHub's `workflow_dispatch` event requires the workflow file to exist on the repository's default branch. This branch-only bootstrap does not write to or merge into `main`. The `main` branch remains at its original commit and still contains the legacy `gemini-cloud-canary.yml` workflow (RPM default 14, TPM default 250000, with a live preflight call). That legacy workflow was not changed on `main`; do not dispatch it. The new `gemini-online-swarm.yml` exists only on this feature branch. GitHub requires a `workflow_dispatch` file to exist on the default branch before manual dispatch is available. The new canary therefore cannot be dispatched until Zach separately authorizes making this workflow available on the default branch. Do not bypass that requirement.
 
 ## Exact test commands
 
