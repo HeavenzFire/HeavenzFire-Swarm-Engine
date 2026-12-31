@@ -12,6 +12,9 @@ on:
       shard_count:
         type: number
         required: true
+      logical_run_id:
+        type: string
+        required: true
       resume_run_id:
         type: string
         required: false
@@ -22,8 +25,7 @@ on:
         default: false
 
 permissions:
-  actions: read
-  contents: read
+  contents: write
 
 jobs:
   inference:
@@ -34,22 +36,29 @@ jobs:
       OLLAMA_NUM_PARALLEL: '1'
       OLLAMA_MAX_LOADED_MODELS: '1'
       OLLAMA_KEEP_ALIVE: 30m
-      HF_LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && inputs.resume_run_id || github.run_id }}
+      HF_LOGICAL_RUN_ID: ${{ inputs.logical_run_id }}
+      HF_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      HF_WAVE: ${{ inputs.wave }}
+      HF_SHARD: ${{ inputs.shard }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Prepare durable shard workspace
         run: mkdir -p evidence
-      - name: Restore previous shard WAL and checkpoint
+      - name: Restore prior WAL and checkpoint from this shard's evidence branch
         if: ${{ inputs.resume_run_id != '' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: ollama-${{ inputs.resume_run_id }}-wave-${{ inputs.wave }}-shard-${{ inputs.shard }}
-          run-id: ${{ inputs.resume_run_id }}
-          github-token: ${{ github.token }}
-          path: evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="evidence/ollama-${HF_LOGICAL_RUN_ID}-w${HF_WAVE}-s${HF_SHARD}"
+          git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+          temp="$(mktemp -d)"
+          git archive "origin/${branch}" "swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}" | tar -x -C "${temp}"
+          cp -a "${temp}/swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}/." evidence/
       - name: Install Ollama on this GitHub-hosted runner
         run: |
           set -euo pipefail
@@ -59,24 +68,39 @@ jobs:
           ollama pull gemma3:1b
       - name: Execute real Gemma inference for this shard
         env:
-          WAVE: ${{ inputs.wave }}
-          SHARD: ${{ inputs.shard }}
-          SHARD_COUNT: ${{ inputs.shard_count }}
           REPLAY_DLQ: ${{ inputs.replay_dlq }}
         run: |
           set -euo pipefail
           node ollama-swarm-runner.mjs \
             --run-id="${HF_LOGICAL_RUN_ID}" \
-            --wave="${WAVE}" \
-            --shard="${SHARD}" \
-            --shard-count="${SHARD_COUNT}" \
+            --wave="${HF_WAVE}" \
+            --shard="${HF_SHARD}" \
+            --shard-count="${{ inputs.shard_count }}" \
             --evidence-dir=evidence \
             --replay-dlq="${REPLAY_DLQ}"
-      - name: Upload shard receipts, checkpoint and DLQ for handoff
+      - name: Persist receipts, checkpoint and DLQ to a dedicated evidence branch
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ollama-${{ github.run_id }}-wave-${{ inputs.wave }}-shard-${{ inputs.shard }}
-          path: evidence/
-          if-no-files-found: warn
-          retention-days: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f evidence/receipts.jsonl ]]; then
+            echo "No inference WAL exists; no receipt branch will be published."
+            exit 0
+          fi
+          snapshot="$(mktemp -d)"
+          cp -a evidence/. "${snapshot}/"
+          branch="evidence/ollama-${HF_LOGICAL_RUN_ID}-w${HF_WAVE}-s${HF_SHARD}"
+          if git ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1; then
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            git switch -c "publish-${GITHUB_RUN_ID}" "origin/${branch}"
+          else
+            git switch -c "publish-${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+          fi
+          destination="swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}"
+          mkdir -p "${destination}"
+          cp -a "${snapshot}/." "${destination}/"
+          git add "${destination}"
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "evidence: Ollama wave ${HF_WAVE} shard ${HF_SHARD}"
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
