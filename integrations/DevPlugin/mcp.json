@@ -1,0 +1,18 @@
+﻿{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "heavenzfire-dev": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server.cjs"],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "HF_DEV_SWARM_MANIFEST": "${PLUGIN_ROOT}/swarm-manifest.json",
+        "HF_DEV_MCP_HEALTH_URL": "http://127.0.0.1:18888/health",
+        "HF_DEV_PEERLINK_HEALTH_URL": "http://127.0.0.1:18990/health",
+        "HF_DEV_ORCHESTRATOR_HEALTH_URL": "http://127.0.0.1:18797/health",
+        "HF_DEV_ZERO_TELEMETRY": "1"
+      }
+    }
+  }
+}

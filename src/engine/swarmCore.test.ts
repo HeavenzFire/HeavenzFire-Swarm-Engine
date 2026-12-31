@@ -19,7 +19,7 @@ import {
   verifyReceiptIntegrity,
   type InferenceNodeState,
   type TaskReceipt,
-} from './swarmCore';
+} from './swarmCore.ts';
 
 test('sha256Hex matches Node crypto SHA-256 across edge inputs', () => {
   const samples = [

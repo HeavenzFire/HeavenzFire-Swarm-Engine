@@ -1,0 +1,20 @@
+﻿{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": { "name": "HeavenzFire" },
+  "description": "Private, zero-telemetry HeavenzFire developer control surface for local MCP health, real inference admission, swarm receipts, dead-letter recovery, checkpoints, and fail-closed governance.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "capabilities": [],
+        "category": "Developer Tools",
+        "defaultPrompt": "Inspect HeavenzFire local MCP health, inference admission, worker receipts, dead letters, checkpoints, and swarm readiness.",
+        "developerName": "HeavenzFire",
+        "displayName": "HeavenzFire Dev",
+        "longDescription": "A local stdio MCP connector for measured HeavenzFire services on loopback ports 18888, 18990, and 18797. It enforces a 1536 MiB RAM guard and one inference at a time, records append-only receipts, dead letters and checkpoints, separates real inference from fail-closed counts, and makes no telemetry calls.",
+        "shortDescription": "Local-first HeavenzFire Dev"
+      }
+    }
+  },
+  "name": "heavenzfire-dev",
+  "version": "0.2.0"
+}

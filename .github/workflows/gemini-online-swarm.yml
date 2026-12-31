@@ -1,0 +1,188 @@
+name: HeavenzFire Gemini Online Swarm
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_live_inference:
+        description: Explicitly authorize real Gemini API calls within hard caps
+        required: true
+        type: boolean
+        default: false
+      confirm_free_tier_no_billing:
+        description: Confirm the Gemini project has no linked Cloud Billing account; free-tier quota only
+        required: true
+        type: boolean
+        default: false
+      confirm_project_quota_limits:
+        description: Confirm RPM, TPM, RPD and budget caps match the current project allowance
+        required: true
+        type: boolean
+        default: false
+      authorize_main_branch:
+        description: Zach explicitly authorizes live dispatch from main only
+        required: true
+        type: boolean
+        default: false
+      mode:
+        description: Canary or scale
+        required: true
+        type: choice
+        options: [canary, scale]
+        default: canary
+      shard_count:
+        description: Active shards; canary is forced to one
+        required: true
+        type: number
+        default: 1
+      tasks_per_shard:
+        description: Real Gemini calls per shard
+        required: true
+        type: number
+        default: 20
+      max_parallel:
+        description: Actual in-flight generation calls per shard (1-64)
+        required: true
+        type: number
+        default: 1
+      total_rpm:
+        description: Verified project requests per minute; runner paces requests across windows
+        required: true
+        type: number
+        default: 0
+      total_tpm:
+        description: Verified project tokens per minute; must cover the pre-reserved canary budget
+        required: true
+        type: number
+        default: 0
+      total_rpd:
+        description: Remaining project requests-per-day allowance allocated to this run; includes countTokens plus generation
+        required: true
+        type: number
+        default: 0
+      budget_usd:
+        description: Hard estimated USD ceiling for the complete run
+        required: true
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heavenzfire-gemini-online-swarm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run offline quota-runner tests before dispatch
+        run: node --test UnifiedField/OnlineSwarm/gemini-canary-runner.test.mjs
+      - name: Verify fail-closed workflow contract
+        run: node --test UnifiedField/OnlineSwarm/workflow-contract.test.mjs
+      - name: Run existing TypeScript orchestration contracts
+        run: node --experimental-strip-types --test src/engine/*.test.ts
+      - name: Run DevPlugin contract tests (BOM tolerant)
+        run: node --test integrations/DevPlugin/tests/*.test.cjs
+      - name: Run Sensory Engine contract tests
+        run: node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
+      - id: matrix
+        env:
+          MODE: ${{ inputs.mode }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
+          TASKS: ${{ inputs.tasks_per_shard }}
+          PARALLEL: ${{ inputs.max_parallel }}
+          RPM: ${{ inputs.total_rpm }}
+          TPM: ${{ inputs.total_tpm }}
+          RPD: ${{ inputs.total_rpd }}
+          BUDGET: ${{ inputs.budget_usd }}
+        run: |
+          node <<'NODE'
+          const mode=process.env.MODE, shards=mode==='canary'?1:Number(process.env.SHARD_COUNT);
+          const tasks=Number(process.env.TASKS), parallel=Number(process.env.PARALLEL);
+          const rpm=Number(process.env.RPM), tpm=Number(process.env.TPM), rpd=Number(process.env.RPD), budget=Number(process.env.BUDGET);
+          if(!['canary','scale'].includes(mode)) throw Error('invalid_mode');
+          if(!Number.isInteger(shards)||shards<1||shards>256) throw Error('shards_out_of_range');
+          if(!Number.isInteger(tasks)||tasks<20||tasks>25) throw Error('tasks_out_of_range');
+          if(!Number.isInteger(parallel)||parallel<1||parallel>64) throw Error('parallel_out_of_range');
+          if(!Number.isInteger(rpm)||rpm<0||!Number.isInteger(tpm)||tpm<0||!Number.isInteger(rpd)||rpd<0) throw Error('quota_caps_invalid');
+          if(!Number.isFinite(budget)||budget<0||budget>100) throw Error('budget_invalid');
+          const value=JSON.stringify({shard:Array.from({length:shards},(_,i)=>i)});
+          require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'value='+value+'\n');
+          console.log('validated_matrix='+value);
+          NODE
+
+  gemini-shard:
+    needs: plan
+    if: ${{ inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && github.ref == 'refs/heads/main' && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check credential presence and bounds
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          TASKS: ${{ inputs.tasks_per_shard }}
+          PARALLEL: ${{ inputs.max_parallel }}
+          RPM: ${{ inputs.total_rpm }}
+          TPM: ${{ inputs.total_tpm }}
+          RPD: ${{ inputs.total_rpd }}
+          BUDGET: ${{ inputs.budget_usd }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GEMINI_API_KEY" && -z "$GOOGLE_API_KEY" ]]; then
+            echo "::error::Missing GitHub Actions secret: GEMINI_API_KEY (fallback: GOOGLE_API_KEY). Set the secret by name only."
+            exit 2
+          fi
+          [[ "$TASKS" =~ ^(20|21|22|23|24|25)$ ]]
+          [[ "$PARALLEL" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]]
+          [[ "$RPM" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TPM" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RPD" =~ ^[1-9][0-9]*$ ]]
+          (( RPD >= TASKS + 2 ))
+          awk -v b="$BUDGET" 'BEGIN { exit !(b > 0 && b <= 100) }'
+      - name: Execute quota-gated Gemini runner
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          HF_GEMINI_MODEL: gemini-3.5-flash-lite
+          HF_SHARD: ${{ matrix.shard }}
+          HF_SHARD_COUNT: ${{ inputs.mode == 'canary' && 1 || inputs.shard_count }}
+          HF_TASKS_PER_SHARD: ${{ inputs.tasks_per_shard }}
+          HF_TOTAL_RPM: ${{ inputs.total_rpm }}
+          HF_TOTAL_TPM: ${{ inputs.total_tpm }}
+          HF_TOTAL_RPD: ${{ inputs.total_rpd }}
+          HF_BUDGET_USD: ${{ inputs.budget_usd }}
+          HF_MAX_PARALLEL: ${{ inputs.max_parallel }}
+          HF_RUN_ID: ${{ github.run_id }}
+          HF_RUN_ATTEMPT: ${{ github.run_attempt }}
+          HF_EVIDENCE_DIR: gemini-evidence
+        run: node UnifiedField/OnlineSwarm/gemini-canary-runner.mjs
+      - name: Upload WAL, DLQ and measured receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-online-swarm-${{ github.run_id }}-shard-${{ matrix.shard }}
+          path: gemini-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  dispatch-denied:
+    if: ${{ inputs.approve_live_inference != true || inputs.confirm_free_tier_no_billing != true || inputs.confirm_project_quota_limits != true || inputs.authorize_main_branch != true || github.ref != 'refs/heads/main' || inputs.total_rpm <= 0 || inputs.total_tpm <= 0 || inputs.total_rpd < inputs.tasks_per_shard + 2 || inputs.budget_usd <= 0 }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'echo "FAIL-CLOSED: main authorization, free-tier confirmation, project caps and explicit inference approval are all required. No Gemini requests were sent."'
