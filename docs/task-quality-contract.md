@@ -8,27 +8,28 @@ The expected answer is **not included in the model prompt**. It is retained in t
 
 The ten benchmark task types are:
 
-1. Addition
-2. Parity
-3. Ordering
-4. Key/value extraction
-5. Severity triage
-6. Numeric comparison
-7. Lowercase conversion
-8. Multiplication
-9. Minutes-to-seconds conversion
-10. Incident classification
+1. Extract ticket ID
+2. Extract status
+3. Extract owner
+4. Extract region
+5. Extract priority
+6. Extract service
+7. Extract queue
+8. Extract environment
+9. Lowercase conversion
+10. Small-integer multiplication
 
-These are deterministic microtasks for measuring basic instruction following and exact-answer reliability. They are not a representative corpus of production knowledge-work tasks and do not establish general reasoning quality.
+These are deterministic ETL and transformation microtasks for measuring structured extraction, simple transformation, and exact-answer reliability. They are not a representative corpus of production knowledge-work tasks and do not establish general reasoning quality.
 
 ## Output and normalization
 
 The model must return a JSON object with exactly one string field named `answer`.
 
-- Numeric answers and lowercase conversion are exact and case-sensitive.
-- Triage and incident labels are compared case-insensitively.
-- Ordering answers ignore whitespace around comma separators, but values and order must still match.
-- Extra JSON fields, invalid JSON, wrong values, and wrong ordering fail.
+- Extracted field values are exact.
+- Numeric multiplication answers are exact.
+- Lowercase conversion is case-sensitive.
+- Only surrounding whitespace is trimmed; values are otherwise compared exactly.
+- Extra JSON fields and invalid JSON fail.
 
 ## Independent verification
 
