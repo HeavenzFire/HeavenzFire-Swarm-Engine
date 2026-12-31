@@ -175,7 +175,7 @@ jobs:
           node-version: '22'
       - name: Fetch all 1000-wave shard evidence branches
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
@@ -189,7 +189,7 @@ jobs:
           done
       - name: Independently verify the 1000 inference receipts and checkpoint gate
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=4 --root=evidence
 
@@ -221,12 +221,12 @@ jobs:
           node-version: '22'
       - name: Fetch all 10000-wave shard evidence branches
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
           mkdir -p evidence
-          for shard in $(seq 0 19); do
+          for shard in $(seq 0 39); do
             branch="evidence/ollama-${LOGICAL_RUN_ID}-w10000-s${shard}"
             git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
             mkdir -p "evidence/wave-10000/shard-${shard}"
@@ -235,7 +235,7 @@ jobs:
           done
       - name: Independently verify all 10000 inference receipts and checkpoints
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=10000 --shard-count=20 --root=evidence
 
@@ -251,7 +251,7 @@ jobs:
           persist-credentials: true
       - name: Collect every available shard evidence branch
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
@@ -275,7 +275,7 @@ jobs:
           fi
       - name: Write consolidated run summary and publish evidence branch
         env:
-          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
