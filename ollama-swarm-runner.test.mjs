@@ -142,3 +142,12 @@ test('independent wave verifier accepts 144 real-format Gemma receipts and measu
   assert.equal(result.actual_concurrent_shards, 6);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('consolidated evidence publisher derives the actual wave and reports p99', () => {
+  const workflow = fs.readFileSync(new URL('./.github/workflows/ollama-10k-swarm.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /const waveKeys=Object\.keys\(waves\)/);
+  assert.match(workflow, /wave:waveKeys\.length===1\?waveKeys\[0\]:null/);
+  assert.match(workflow, /logical_run_id:process\.env\.LOGICAL_RUN_ID/);
+  assert.match(workflow, /p99_latency_ms:pct\(\.99\)/);
+  assert.doesNotMatch(workflow, /WAVE:\s*\$\{\{\s*inputs\.resume_wave/);
+});
