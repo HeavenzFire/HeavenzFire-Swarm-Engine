@@ -44,3 +44,21 @@ node --experimental-strip-types --test src/compound/equationEvaluator.test.ts
 ```
 
 CI runs the same deterministic contract suite. CI success validates implementation contracts only; it does not validate the scientific theory.
+
+## Attractor topology contract
+
+The companion `attractorTopology.ts` module ports the saved preregistered classical graph definitions:
+
+- Directed transitions; recurrent components are SCCs of at least two nodes or singleton self-loops.
+- Attractor retention is the intersection of baseline and recovered recurrent-edge sets divided by baseline recurrent-edge count; empty denominator returns `null`.
+- Cycle retention uses exact canonical directed simple cycles of lengths 2–8; empty baseline cycle inventory returns `null`.
+- Sparse topology keeps top-k outgoing transitions per source, ordered by descending count and ascending destination ID; primary preregistered k=4, secondary k=2/8/16.
+- Full topology keeps observed transitions with count >=2, without top-k truncation.
+
+The prior saved protocol also requires a source system, feature schema, sampling interval, units, frozen quantizer, held-out trajectories, matched controls, paired seeds, bootstrap uncertainty, and resource accounting before confirmatory claims. The existing packet reconstruction pilot is explicitly **not** confirmatory: its reconstructed mean was 0.504688 versus packet-supplied 0.7322, and it did not meet the preregistered graph-SCC/cycle endpoint or 512-state replication. These are historical pilot results, not a result of this branch.
+
+Run both contract suites:
+
+```sh
+node --experimental-strip-types --test src/compound/equationEvaluator.test.ts src/compound/attractorTopology.test.ts
+```
