@@ -26,7 +26,8 @@ test('live Gemini job requires main authorization and all explicit confirmations
 test('canary defaults to one shard and twenty tasks', () => {
   assert.match(workflow, /shard_count:[\s\S]*?default: 1/);
   assert.match(workflow, /tasks_per_shard:[\s\S]*?default: 20/);
-  assert.match(workflow, /max_parallel:[\s\S]*?default: 32/);
+  assert.match(workflow, /max_parallel:[\s\S]*?default: 1/);
+  assert.match(workflow, /parallel<1\|\|parallel>64/);
 });
 
 test('legacy Gemini workflow jobs are disabled', () => {

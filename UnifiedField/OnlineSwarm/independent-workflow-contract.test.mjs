@@ -35,3 +35,10 @@ test('secret values are only tested for presence and never printed', () => {
 test('this independent-agent workflow has no Avatar Body dependency', () => {
   assert.doesNotMatch(workflow, /Avatar Body|avatar-body|HF_AVATAR/);
 });
+
+
+test('independent-agent workflow accepts serial concurrency and defaults to one', () => {
+  assert.match(workflow, /max_parallel:[\\s\\S]*?default: 1/);
+  assert.match(workflow, /inputs\\.max_parallel >= 1 && inputs\\.max_parallel <= 64/);
+  assert.match(workflow, /max-parallel: \\$\\{\\{ inputs\\.max_parallel \\|\\| 1 \\}\\}/);
+});
