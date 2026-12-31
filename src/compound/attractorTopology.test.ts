@@ -60,7 +60,7 @@ test('transition counts, full count-floor, and sparse top-k tie-breaks are deter
   const counts = buildTransitionCounts([0, 1, 0, 2, 0, 1, 0, 3]);
   assert.equal(counts.get('0:1'), 2);
   assert.equal(counts.get('0:2'), 1);
-  assert.deepEqual([...fullTransitionEdges(counts, 2)], ['0:1']);
+  assert.deepEqual([...fullTransitionEdges(counts, 2)].sort(), ['0:1', '1:0']);
   const ties = new Map([['0:3', 5], ['0:2', 5], ['0:1', 7], ['1:4', 1]]);
   assert.deepEqual([...sparseTopKEdges(ties, 2)].sort(), ['0:1', '0:2', '1:4']);
 });
