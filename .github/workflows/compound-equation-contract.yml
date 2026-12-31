@@ -31,5 +31,6 @@ jobs:
           node --experimental-strip-types --check src/compound/equationRegistry.ts
           node --experimental-strip-types --check src/compound/equationEvaluator.ts
           node --experimental-strip-types --check src/compound/attractorTopology.ts
+          node --experimental-strip-types --check src/compound/equationTopology.ts
       - name: Run deterministic equation contract tests
-        run: node --experimental-strip-types --test src/compound/equationEvaluator.test.ts src/compound/attractorTopology.test.ts
+        run: node --experimental-strip-types --test src/compound/equationEvaluator.test.ts src/compound/attractorTopology.test.ts src/compound/equationTopology.test.ts
