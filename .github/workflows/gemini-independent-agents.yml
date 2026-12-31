@@ -141,7 +141,6 @@ jobs:
           HF_TASKS_PER_SHARD: ${{ inputs.tasks_per_shard }}
           HF_SHARD: ${{ matrix.shard }}
           HF_SHARD_COUNT: ${{ inputs.shard_count }}
-          HF_SHARD_COUNT: ${{ inputs.shard_count }}
           HF_MAX_PARALLEL: ${{ inputs.max_parallel }}
           HF_TOTAL_RPM: ${{ inputs.total_rpm }}
           HF_TOTAL_TPM: ${{ inputs.total_tpm }}
