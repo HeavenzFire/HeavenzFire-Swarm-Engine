@@ -6,6 +6,8 @@ on:
       - feat/ollama-github-actions-10k-20261230
       - fix/ollama-100-perfection
       - fix/ollama-144-after-100
+      - fix/ollama-1000-after-144
+      - fix/ollama-10000-after-1000
     paths:
       - ollama-swarm-runner.mjs
       - ollama-swarm-runner.test.mjs
@@ -141,7 +143,7 @@ jobs:
 
   gate144:
     needs: [contract-tests, wave144]
-    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave144.result == 'success' || inputs.resume_wave == '1000' || inputs.resume_wave == '10000') }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave144.result == 'success' || inputs.resume_wave == '1000' || inputs.resume_wave == '10000' || (github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-1000-after-144' || github.ref == 'refs/heads/fix/ollama-10000-after-1000'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +153,8 @@ jobs:
       - name: Fetch all 144-wave shard evidence branches
         env:
           WAVE: 144
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+          PERFECTION_144_RUN_ID: 'PENDING'
+          LOGICAL_RUN_ID: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-1000-after-144' || github.ref == 'refs/heads/fix/ollama-10000-after-1000') && format('run-{0}', env.PERFECTION_144_RUN_ID) || (inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id)) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
           mkdir -p evidence
@@ -170,7 +173,7 @@ jobs:
 
   wave1000:
     needs: [contract-tests, gate144]
-    if: ${{ github.event_name == 'workflow_dispatch' && always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && inputs.resume_wave != '100' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.resume_wave != '100' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000')) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-1000-after-144')) }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -187,7 +190,7 @@ jobs:
 
   gate1000:
     needs: [contract-tests, wave1000]
-    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave1000.result == 'success' || inputs.resume_wave == '10000') }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && (needs.wave1000.result == 'success' || inputs.resume_wave == '10000' || (github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-10000-after-1000')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -196,8 +199,9 @@ jobs:
           node-version: '22'
       - name: Fetch all 1000-wave shard evidence branches
         env:
-          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+          WAVE: 1000
+          PERFECTION_1000_RUN_ID: 'PENDING'
+          LOGICAL_RUN_ID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-10000-after-1000' && format('run-{0}', env.PERFECTION_1000_RUN_ID) || (inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id)) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
           mkdir -p evidence
@@ -216,7 +220,7 @@ jobs:
 
   wave10000:
     needs: [contract-tests, gate1000]
-    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate1000.result == 'success' }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate1000.result == 'success' && (github.event_name != 'push' || github.ref == 'refs/heads/fix/ollama-10000-after-1000') }}
     strategy:
       fail-fast: false
       max-parallel: 20
