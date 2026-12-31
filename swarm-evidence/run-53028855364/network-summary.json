@@ -1,0 +1,76 @@
+{
+  "schema": "heavenzfire.ollama-network-summary.v1",
+  "wave": 1000,
+  "logical_run_id": "run-53028855364",
+  "github_run_id": "53028855364",
+  "source_commit": "03125d5e0cd7a1b3b86c6ca00c3799b0afaf5760",
+  "shard_receipt_files": 4,
+  "receipt_count": 1000,
+  "inference_count": 1000,
+  "attempted_task_count": 1000,
+  "completed_task_count": 1000,
+  "failed_attempt_receipt_count": 0,
+  "dlq_count": 0,
+  "actual_concurrent_inference": 4,
+  "actual_concurrent_shards": 4,
+  "total_ms": 381484,
+  "tasks_per_second": 2.621341917354332,
+  "p50_latency_ms": 882,
+  "p95_latency_ms": 1668,
+  "p99_latency_ms": 1784,
+  "model": "gemma3:1b",
+  "model_digests": [
+    "sha256:97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c"
+  ],
+  "gemini_calls": 0,
+  "paid_calls": 0,
+  "checkpoint_count": 4,
+  "receipt_files": [
+    {
+      "path": "wave-1000/shard-0/receipts.jsonl",
+      "sha256": "f40aad491624863dc5349bb575db128ddf73191740887f769d3a92788e70b4c8",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-1000/shard-1/receipts.jsonl",
+      "sha256": "ad0438f27133e438f530f32d1f7903f7b17f7f51a571d471a3a9bae55dfeb275",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-1000/shard-2/receipts.jsonl",
+      "sha256": "60b34de8421303b4235e67ee90bf182e82e831196f1308559c164308c83c4412",
+      "receipt_count": 250
+    },
+    {
+      "path": "wave-1000/shard-3/receipts.jsonl",
+      "sha256": "ce6eabd3887c2ad21b0816d8acf25d24498cafe64312040f0f34224562818220",
+      "receipt_count": 250
+    }
+  ],
+  "checkpoint_files": [
+    {
+      "path": "wave-1000/shard-0/checkpoint.json",
+      "sha256": "258af275d3c6fdf0a7920a71428ee4b6e6819a8c6539b1e5582689e1a26e1fd7"
+    },
+    {
+      "path": "wave-1000/shard-1/checkpoint.json",
+      "sha256": "a5cc2edba530cf86b421a505ab52e57d724f4653893727fd5fd151cd5cfef956"
+    },
+    {
+      "path": "wave-1000/shard-2/checkpoint.json",
+      "sha256": "40c42db34d8eed9ecee9deb4428d57bc3d445f782c27c2e71548a40379687207"
+    },
+    {
+      "path": "wave-1000/shard-3/checkpoint.json",
+      "sha256": "b88d0a3720739914a20e7cf4387dcbeb5196019e29af6af190dac77d24ef8e2e"
+    }
+  ],
+  "waves": {
+    "1000": {
+      "receipts": 1000,
+      "inferences": 1000,
+      "attempted_tasks": 1000,
+      "completed_tasks": 1000
+    }
+  }
+}
