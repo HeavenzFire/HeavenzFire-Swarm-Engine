@@ -80,3 +80,15 @@ node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
 - Main branch writes, merges, and PR merges: **none**
 
 Launch blockers: exact project RPM, TPM, RPD, and budget caps; independent verification of model access and project billing status; Actions credential availability by secret name; and explicit authorization for main-branch workflow availability/dispatch. No live request is made by this bootstrap.
+
+## Independent Gemini agent execution (new branch lane)
+
+- `.github/workflows/gemini-independent-agents.yml` is the main-promotion-ready workflow. It supports safe branch CI on `hardbake/swarm-engine-bootstrap-20261230` and manual dispatch after it is promoted to the default branch.
+- `UnifiedField/OnlineSwarm/independent-agent-task.mjs` gives every logical task a deterministic unique `agent_id`, `task_id`, and context SHA-256. Each task is sent as one fresh Gemini request with no conversation history or shared mutable context.
+- Successful provider responses receive independent hash-chained WAL receipts containing agent/task identity and response SHA-256. The existing RPM pacing and TPM/RPD/budget reservations remain fail-closed; zero defaults block generation.
+- The independent-agent workflow does not call or require Avatar Body. Existing Avatar Body files and the separate Avatar-integrated workflow are retained unchanged.
+- Live job gates require `main`, all four explicit approvals, nonzero project RPM/TPM/RPD/budget caps, a remaining RPD allocation of at least tasks + 2, and a present Actions secret named `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The secret check emits only the configured secret name, never its value.
+- Model is allowlisted to `gemini-3.5-flash-lite` in the runner. Provider access to that model remains unverified until an authorized live preflight.
+- Branch CI tests use injected transports only. They must report `real_provider_inference=false`; they are not counted as live Gemini calls.
+
+See [docs/MAIN-PROMOTION-READY.md](docs/MAIN-PROMOTION-READY.md) for the exact promotion/PR handoff. No `main` write, merge, legacy dispatch, or Gemini API call is performed by this branch work.
