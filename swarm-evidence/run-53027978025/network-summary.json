@@ -1,0 +1,49 @@
+{
+  "schema": "heavenzfire.ollama-network-summary.v1",
+  "wave": 144,
+  "logical_run_id": "run-53027978025",
+  "github_run_id": "53027978025",
+  "source_commit": "ce8fc0074dfb3e8d8b224814e1ce3cb966f6bdee",
+  "shard_receipt_files": 1,
+  "receipt_count": 144,
+  "inference_count": 144,
+  "attempted_task_count": 144,
+  "completed_task_count": 144,
+  "failed_attempt_receipt_count": 0,
+  "dlq_count": 0,
+  "actual_concurrent_inference": 1,
+  "actual_concurrent_shards": 1,
+  "total_ms": 155146,
+  "tasks_per_second": 0.9281579931161617,
+  "p50_latency_ms": 1091,
+  "p95_latency_ms": 1331,
+  "p99_latency_ms": 1387,
+  "model": "gemma3:1b",
+  "model_digests": [
+    "sha256:97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c"
+  ],
+  "gemini_calls": 0,
+  "paid_calls": 0,
+  "checkpoint_count": 1,
+  "receipt_files": [
+    {
+      "path": "wave-144/shard-0/receipts.jsonl",
+      "sha256": "6bb0e865ea7844afc6fbcf6e856693da0838c391290e79ddd6b6450b93b05af4",
+      "receipt_count": 144
+    }
+  ],
+  "checkpoint_files": [
+    {
+      "path": "wave-144/shard-0/checkpoint.json",
+      "sha256": "aa1756077515d96ac0bebd81c07a4360ef3f00511375727b9ee0d1f43020aad6"
+    }
+  ],
+  "waves": {
+    "144": {
+      "receipts": 144,
+      "inferences": 144,
+      "attempted_tasks": 144,
+      "completed_tasks": 144
+    }
+  }
+}
