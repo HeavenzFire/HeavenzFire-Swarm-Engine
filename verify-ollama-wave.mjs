@@ -27,7 +27,9 @@ function verifyExact(receipt) {
   if (!receipt.exact_output_check) return false;
   const output = JSON.parse(receipt.output);
   const expected = JSON.parse(receipt.expected_output);
-  return JSON.stringify(output) === JSON.stringify(expected);
+  const keys = Object.keys(output).sort();
+  return keys.length === 4 && keys.join(',') === 'agent_id,challenge,context_sha256,task_id' &&
+    keys.every((key) => output[key] === expected[key]);
 }
 
 function parseArgs(argv) {
@@ -73,10 +75,11 @@ export function verifyWave({ runId, wave, shardCount, root }) {
       if (receipt.status === 'completed' && !verifyExact(receipt)) throw new Error(`exact_output_check_failed_shard_${shard}`);
       all.push(receipt);
     }
+    const receiptCompletedIds = new Set(receipts.filter((r) => r.status === 'completed' && r.exact_output_check).map((r) => r.task_id));
     if (checkpoint.run_id !== runId || checkpoint.wave !== wave || checkpoint.shard_id !== shard ||
         checkpoint.last_receipt_sha256 !== previous || checkpoint.wal_sha256 !== sha256(fs.readFileSync(walPath, 'utf8')) ||
-        checkpoint.completed_task_ids.length !== receipts.filter((r) => r.status === 'completed').length &&
-          new Set(receipts.filter((r) => r.status === 'completed').map((r) => r.task_id)).size !== checkpoint.completed_task_ids.length) {
+        checkpoint.completed_task_ids.length !== receiptCompletedIds.size ||
+        checkpoint.completed_task_ids.some((id) => !receiptCompletedIds.has(id))) {
       throw new Error(`checkpoint_integrity_invalid_shard_${shard}`);
     }
     dlq.push(...dlqRows);
