@@ -197,11 +197,18 @@ jobs:
           node-version: '22'
       - name: Fetch all 1000-wave shard evidence branches
         env:
-          WAVE: 1000
           PERFECTION_1000_RUN_ID: 'PENDING'
-          LOGICAL_RUN_ID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/fix/ollama-10000-after-1000' && format('run-{0}', env.PERFECTION_1000_RUN_ID) || (inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id)) || format('run-{0}', github.run_id) }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_WAVE: ${{ inputs.resume_wave }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/fix/ollama-10000-after-1000" ]] || [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$RESUME_WAVE" == "10000" ]]; then
+            LOGICAL_RUN_ID="run-${PERFECTION_1000_RUN_ID}"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$RESUME_WAVE" == "1000" && -n "$RESUME_RUN_ID" ]]; then
+            LOGICAL_RUN_ID="run-${RESUME_RUN_ID}"
+          else
+            LOGICAL_RUN_ID="run-${GITHUB_RUN_ID}"
+          fi
           mkdir -p evidence
           for shard in $(seq 0 3); do
             branch="evidence/ollama-${LOGICAL_RUN_ID}-w1000-s${shard}"
@@ -212,9 +219,19 @@ jobs:
           done
       - name: Independently verify the 1000 inference receipts and checkpoint gate
         env:
-          WAVE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/fix/ollama-100-perfection' && '100' || '144') || (inputs.resume_wave != '' && inputs.resume_wave || '144') }}
-          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
-        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=4 --root=evidence
+          PERFECTION_1000_RUN_ID: 'PENDING'
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_WAVE: ${{ inputs.resume_wave }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/fix/ollama-10000-after-1000" ]] || [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$RESUME_WAVE" == "10000" ]]; then
+            LOGICAL_RUN_ID="run-${PERFECTION_1000_RUN_ID}"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$RESUME_WAVE" == "1000" && -n "$RESUME_RUN_ID" ]]; then
+            LOGICAL_RUN_ID="run-${RESUME_RUN_ID}"
+          else
+            LOGICAL_RUN_ID="run-${GITHUB_RUN_ID}"
+          fi
+          node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=4 --root=evidence
 
   wave10000:
     needs: [contract-tests, gate1000]
