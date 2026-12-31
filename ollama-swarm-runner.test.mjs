@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256
+  makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest
 } from './ollama-swarm-runner.mjs';
 
 test('task identities and contexts are unique and deterministic', () => {
@@ -55,4 +55,11 @@ test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   assert.match(workflow, /1000/);
   assert.match(workflow, /10000/);
   assert.doesNotMatch(workflow, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|GOOGLE_API_KEY|llama\.cpp|llamacpp/i);
+});
+
+test('Ollama model digest accepts raw and sha256-prefixed registry forms', () => {
+  const raw = '97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c';
+  assert.equal(normalizeModelDigest(raw), 'sha256:' + raw);
+  assert.equal(normalizeModelDigest('sha256:' + raw), 'sha256:' + raw);
+  assert.equal(normalizeModelDigest('not-a-digest'), null);
 });
