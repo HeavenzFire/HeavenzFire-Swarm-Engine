@@ -61,8 +61,8 @@ test('answer checking normalizes only categorical case and ordering whitespace',
 
   const triage = makeTask('run-123', 100, 5);
   const independentTriage = makeExpectedTask('run-123', 100, 5);
-  assert.equal(exactOutputCheck(JSON.stringify({ answer: 'HIGH' }), triage), true);
-  assert.equal(verifyAnswer(JSON.stringify({ answer: 'HIGH' }), independentTriage), true);
+  assert.equal(exactOutputCheck(JSON.stringify({ answer: triage.expectedAnswer.toUpperCase() }), triage), true);
+  assert.equal(verifyAnswer(JSON.stringify({ answer: independentTriage.expectedAnswer.toUpperCase() }), independentTriage), true);
 
   const ordering = makeTask('run-123', 100, 3);
   const independentOrdering = makeExpectedTask('run-123', 100, 3);
