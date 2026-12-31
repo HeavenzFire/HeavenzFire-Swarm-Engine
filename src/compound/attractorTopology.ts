@@ -50,21 +50,19 @@ export function stronglyConnectedComponents(
   for (const start of [...adjacency.keys()].sort((a, b) => a - b)) {
     if (visited.has(start)) continue;
     visited.add(start);
-    const stack: Array<{ node: number; exiting: boolean }> = [{ node: start, exiting: false }];
+    const stack: Array<{ node: number; nextIndex: number }> = [{ node: start, nextIndex: 0 }];
     while (stack.length) {
-      const frame = stack.pop()!;
-      if (frame.exiting) {
-        order.push(frame.node);
-        continue;
-      }
-      stack.push({ node: frame.node, exiting: true });
+      const frame = stack[stack.length - 1];
       const row = adjacency.get(frame.node) ?? [];
-      for (let i = row.length - 1; i >= 0; i--) {
-        const next = row[i];
+      if (frame.nextIndex < row.length) {
+        const next = row[frame.nextIndex++];
         if (!visited.has(next)) {
           visited.add(next);
-          stack.push({ node: next, exiting: false });
+          stack.push({ node: next, nextIndex: 0 });
         }
+      } else {
+        order.push(frame.node);
+        stack.pop();
       }
     }
   }
