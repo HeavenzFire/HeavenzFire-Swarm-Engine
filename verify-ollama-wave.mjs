@@ -28,7 +28,7 @@ function verifyExact(receipt) {
   const output = JSON.parse(receipt.output);
   const expected = JSON.parse(receipt.expected_output);
   const keys = Object.keys(output).sort();
-  return keys.length === 4 && keys.join(',') === 'agent_id,challenge,context_sha256,task_id' &&
+  return keys.length === 1 && keys.join(',') === 'result' &&
     keys.every((key) => output[key] === expected[key]);
 }
 
