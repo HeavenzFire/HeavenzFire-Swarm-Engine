@@ -95,7 +95,8 @@ jobs:
             git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
             git switch -c "publish-${GITHUB_RUN_ID}" "origin/${branch}"
           else
-            git switch -c "publish-${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+            git fetch origin main
+            git switch -c "publish-${GITHUB_RUN_ID}" origin/main
           fi
           destination="swarm-evidence/${HF_LOGICAL_RUN_ID}/wave-${HF_WAVE}/shard-${HF_SHARD}"
           mkdir -p "${destination}"
