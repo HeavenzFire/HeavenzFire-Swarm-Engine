@@ -77,6 +77,12 @@ test('workflow is Gemma-only and uses public standard GitHub runners', () => {
   assert.match(workflow, /1000/);
   assert.match(workflow, /10000/);
   assert.doesNotMatch(workflow, /generativelanguage\.googleapis\.com|GEMINI_API_KEY|GOOGLE_API_KEY|llama\.cpp|llamacpp/i);
+  assert.match(workflow, /shard_count: 4/);
+  assert.match(workflow, /shard_count: 40/);
+  assert.match(workflow, /max-parallel: 20/);
+  assert.match(workflow, /fail-fast: false/);
+  assert.match(workflow, /timeout-minutes: 360/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact/);
 });
 
 test('Ollama model digest accepts raw and sha256-prefixed registry forms', () => {
@@ -162,6 +168,8 @@ test('independent wave verifier accepts 144 task-answer receipts in one shard', 
   assert.equal(result.dlq, 0);
   assert.equal(result.actual_concurrent_inference, 1);
   assert.equal(result.actual_concurrent_shards, 1);
+  assert.equal(Object.values(result.task_type_counts).reduce((sum, count) => sum + count, 0), 144);
+  assert.equal(result.p99_latency_ms, 500);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
