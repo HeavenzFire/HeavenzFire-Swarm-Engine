@@ -108,7 +108,7 @@ jobs:
     needs: verify
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.max_parallel }}
+      max-parallel: ${{ inputs.max_parallel || 1 }}
       matrix: ${{ fromJSON(needs.verify.outputs.shard_matrix) }}
     if: ${{ github.ref == 'refs/heads/main' && inputs.approve_live_inference == true && inputs.confirm_free_tier_no_billing == true && inputs.confirm_project_quota_limits == true && inputs.authorize_main_branch == true && inputs.total_rpm > 0 && inputs.total_tpm > 0 && inputs.total_rpd >= inputs.tasks_per_shard + 2 && inputs.budget_usd > 0 && inputs.tasks_per_shard >= 20 && inputs.tasks_per_shard <= 25 && inputs.shard_count >= 1 && inputs.shard_count <= 256 && inputs.max_parallel >= 1 && inputs.max_parallel <= 64 }}
     runs-on: ubuntu-latest
