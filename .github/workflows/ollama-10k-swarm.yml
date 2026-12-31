@@ -19,7 +19,7 @@ on:
         description: First stage to execute or replay from the saved shard checkpoints
         required: true
         type: choice
-        options: [none, '144', '1000', '10000']
+        options: ['100', none, '144', '1000', '10000']
         default: none
       replay_dlq:
         description: Retry tasks recorded in the DLQ for the selected resume wave
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "${RESUME_RUN_ID}" && "${RESUME_WAVE}" == "none" ]]; then echo 'resume_wave_required'; exit 2; fi
-          if [[ -z "${RESUME_RUN_ID}" && "${RESUME_WAVE}" != "none" ]]; then echo 'resume_run_id_required'; exit 2; fi
+          if [[ -z "${RESUME_RUN_ID}" && "${RESUME_WAVE}" != "none" && "${RESUME_WAVE}" != "100" ]]; then echo 'resume_run_id_required'; exit 2; fi
       - name: Run deterministic contract and receipt tests
         run: node --test ollama-swarm-runner.test.mjs
 
@@ -68,10 +68,11 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     uses: ./.github/workflows/ollama-swarm-shard.yml
     with:
-      wave: 144
+      wave: ${{ inputs.resume_wave == '100' && 100 || 144 }}
       shard: ${{ matrix.shard }}
       shard_count: 6
-      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '144' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -86,25 +87,27 @@ jobs:
           node-version: '22'
       - name: Fetch all 144-wave shard evidence branches
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
           mkdir -p evidence
           for shard in 0 1 2 3 4 5; do
-            branch="evidence/ollama-${LOGICAL_RUN_ID}-w144-s${shard}"
+            branch="evidence/ollama-${LOGICAL_RUN_ID}-w${WAVE}-s${shard}"
             git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
-            mkdir -p "evidence/wave-144/shard-${shard}"
-            git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-144/shard-${shard}" |
-              tar -x --strip-components=4 -C "evidence/wave-144/shard-${shard}"
+            mkdir -p "evidence/wave-${WAVE}/shard-${shard}"
+            git archive "origin/${branch}" "swarm-evidence/${LOGICAL_RUN_ID}/wave-${WAVE}/shard-${shard}" |
+              tar -x --strip-components=4 -C "evidence/wave-${WAVE}/shard-${shard}"
           done
       - name: Independently verify the 144 inference receipts and checkpoint gate
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
-        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=144 --shard-count=6 --root=evidence
+        run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=${{ inputs.resume_wave == '100' && 100 || 144 }} --shard-count=6 --root=evidence
 
   wave1000:
     needs: [contract-tests, gate144]
-    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
+    if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && inputs.resume_wave != '100' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -115,7 +118,8 @@ jobs:
       wave: 1000
       shard: ${{ matrix.shard }}
       shard_count: 20
-      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '1000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -130,6 +134,7 @@ jobs:
           node-version: '22'
       - name: Fetch all 1000-wave shard evidence branches
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
@@ -143,6 +148,7 @@ jobs:
           done
       - name: Independently verify the 1000 inference receipts and checkpoint gate
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=20 --root=evidence
 
@@ -159,7 +165,8 @@ jobs:
       wave: 10000
       shard: ${{ matrix.shard }}
       shard_count: 20
-      logical_run_id: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
+      WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
       resume_run_id: ${{ inputs.resume_wave == '10000' && inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || '' }}
       replay_dlq: ${{ inputs.replay_dlq || false }}
 
@@ -174,6 +181,7 @@ jobs:
           node-version: '22'
       - name: Fetch all 10000-wave shard evidence branches
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
@@ -187,6 +195,7 @@ jobs:
           done
       - name: Independently verify all 10000 inference receipts and checkpoints
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=10000 --shard-count=20 --root=evidence
 
@@ -202,11 +211,12 @@ jobs:
           persist-credentials: true
       - name: Collect every available shard evidence branch
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
           mkdir -p combined/swarm-evidence/${LOGICAL_RUN_ID}
-          for spec in "144 6" "1000 20" "10000 20"; do
+          for spec in "100 6" "144 6" "1000 20" "10000 20"; do
             read -r wave count <<< "${spec}"
             for shard in $(seq 0 $((count - 1))); do
               branch="evidence/ollama-${LOGICAL_RUN_ID}-w${wave}-s${shard}"
@@ -225,6 +235,7 @@ jobs:
           fi
       - name: Write consolidated run summary and publish evidence branch
         env:
+          WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
@@ -289,7 +300,8 @@ jobs:
           const first=intervals.length?Math.min(...intervals.map(x=>x[0])):null;
           const last=intervals.length?Math.max(...intervals.map(x=>x[1])):null;
           const totalMs=first!==null?last-first:null;
-          const summary={schema:'heavenzfire.ollama-network-summary.v1',logical_run_id:process.env.LOGICAL_RUN_ID,
+          const summary={schema:'heavenzfire.ollama-network-summary.v1',WAVE: ${{ inputs.resume_wave == '100' && 100 || 144 }}
+          LOGICAL_RUN_ID:process.env.LOGICAL_RUN_ID,
             github_run_id:process.env.GITHUB_RUN_ID,source_commit:process.env.GITHUB_SHA,
             shard_receipt_files:receiptFiles.length,receipt_count:receiptCount,inference_count:inferenceCount,
             attempted_task_count:attemptedIds.size,completed_task_count:completedIds.size,

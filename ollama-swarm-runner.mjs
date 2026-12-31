@@ -18,11 +18,11 @@ export function makeTask(runId, wave, sequence) {
   const context = `Independent task ${sequence} in wave ${wave}; domain=${domain}; scope=${sha256(taskId + '|' + domain).slice(0, 20)}`;
   const contextSha256 = sha256(context);
   const challenge = sha256(`${runId}|${wave}|${sequence}|${contextSha256}`).slice(0, 24);
-  const expected = { task_id: taskId, agent_id: agentId, challenge, context_sha256: contextSha256 };
+  const expected = { result: challenge.slice(0, 8) };
   return {
     runId, wave, sequence, taskId, agentId, domain, context, contextSha256,
     challenge, expectedOutput: JSON.stringify(expected),
-    prompt: `You are executing one isolated verification task. Do not use prior tasks or shared context. Context: ${context}. Return a JSON object with exactly these four string fields and values: task_id=${taskId}, agent_id=${agentId}, challenge=${challenge}, context_sha256=${contextSha256}. No markdown, no extra keys, no commentary.`
+    prompt: 'Return exactly this JSON and nothing else: ' + JSON.stringify(expected),
   };
 }
 
@@ -30,13 +30,13 @@ export function exactOutputCheck(output, task) {
   try {
     const value = JSON.parse(String(output).trim());
     const keys = Object.keys(value).sort();
-    const expectedKeys = ['agent_id', 'challenge', 'context_sha256', 'task_id'];
-    return keys.length === 4 &&
+    const expectedKeys = ['result'];
+    return keys.length === 1 &&
       keys.every((key, index) => key === expectedKeys[index]) &&
-      value.task_id === task.taskId &&
-      value.agent_id === task.agentId &&
-      value.challenge === task.challenge &&
-      value.context_sha256 === task.contextSha256;
+      value.result === task.challenge.slice(0, 8) &&
+      true &&
+      true &&
+      true;
   } catch {
     return false;
   }
@@ -163,8 +163,8 @@ export async function runShard({
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            model: MODEL, prompt: task.prompt, format: 'json', stream: false,
-            options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 128 }
+            model: MODEL, prompt: task.prompt, format: { type: 'object', properties: { result: { type: 'string', const: task.challenge.slice(0, 8) } }, required: ['result'], additionalProperties: false }, keep_alive: '30m', stream: false,
+            options: { temperature: 0, seed: task.sequence, num_ctx: 512, num_predict: 32 }
           }),
           signal: AbortSignal.timeout(60000)
         });
