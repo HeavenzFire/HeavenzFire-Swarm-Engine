@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { verifyWave } from './verify-ollama-wave.mjs';
 import {
   makeTask, exactOutputCheck, sealReceipt, verifyReceipt, readWal, sha256, normalizeModelDigest, MODEL, ROUTE
 } from './ollama-swarm-runner.mjs';
@@ -72,4 +73,60 @@ test('the only configured inference route is local Ollama Gemma 3 1B', () => {
 test('task identities remain distinct across the 144, 1000 and 10000 stages', () => {
   const ids = [144, 1000, 10000].map((wave) => makeTask('run-123', wave, 1).taskId);
   assert.equal(new Set(ids).size, 3);
+});
+
+test('independent wave verifier accepts 144 real-format Gemma receipts and measures six-way overlap', () => {
+  const runId = 'run-verify-144';
+  const wave = 144;
+  const shardCount = 6;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-verify-wave-'));
+  const base = Date.parse('2026-12-31T00:00:00.000Z');
+  for (let shard = 0; shard < shardCount; shard++) {
+    const dir = path.join(root, `wave-${wave}`, `shard-${shard}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const receipts = [];
+    let previous = null;
+    const completed = [];
+    for (let sequence = shard + 1; sequence <= wave; sequence += shardCount) {
+      const task = makeTask(runId, wave, sequence);
+      const layer = Math.floor((sequence - 1) / shardCount);
+      const start = new Date(base + layer * 1000).toISOString();
+      const end = new Date(base + layer * 1000 + 500).toISOString();
+      const receipt = sealReceipt({
+        schema: 'heavenzfire.ollama-inference-receipt.v1',
+        run_id: runId, wave, shard_id: shard, shard_count: shardCount,
+        agent_id: task.agentId, task_id: task.taskId, task_sequence: sequence,
+        independent_context: task.context, context_sha256: task.contextSha256,
+        model: 'gemma3:1b', model_digest: 'sha256:' + 'a'.repeat(64),
+        provider_route: 'http://127.0.0.1:11434/api/generate',
+        start_at: start, end_at: end, latency_ms: 500,
+        status: 'completed', inference_executed: true,
+        output: task.expectedOutput, output_sha256: sha256(task.expectedOutput),
+        expected_output: task.expectedOutput, exact_output_check: true,
+        quality_check: 'exact-json-contract', attempt: 1,
+        gemini_calls: 0, paid_calls: 0, error: null
+      }, previous);
+      receipts.push(receipt);
+      previous = receipt.receipt_sha256;
+      completed.push(task.taskId);
+    }
+    const wal = receipts.map((item) => JSON.stringify(item)).join('\n') + '\n';
+    fs.writeFileSync(path.join(dir, 'receipts.jsonl'), wal);
+    fs.writeFileSync(path.join(dir, 'dlq.jsonl'), '');
+    fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({
+      schema: 'heavenzfire.ollama-checkpoint.v1', run_id: runId, wave,
+      shard_id: shard, shard_count: shardCount,
+      completed_task_ids: completed.sort(), dlq_task_ids: [],
+      last_receipt_sha256: previous, receipt_count: receipts.length,
+      wal_sha256: sha256(wal)
+    }));
+  }
+  const result = verifyWave({ runId, wave, shardCount, root });
+  assert.equal(result.attempted, 144);
+  assert.equal(result.completed, 144);
+  assert.equal(result.inference_count, 144);
+  assert.equal(result.dlq, 0);
+  assert.equal(result.actual_concurrent_inference, 6);
+  assert.equal(result.actual_concurrent_shards, 6);
+  fs.rmSync(root, { recursive: true, force: true });
 });
