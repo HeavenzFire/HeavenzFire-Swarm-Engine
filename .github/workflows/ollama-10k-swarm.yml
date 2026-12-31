@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/ollama-github-actions-10k-20261230
+      - fix/gemma-json-output-budget-20261231
     paths:
       - ollama-swarm-runner.mjs
       - ollama-swarm-runner.test.mjs
