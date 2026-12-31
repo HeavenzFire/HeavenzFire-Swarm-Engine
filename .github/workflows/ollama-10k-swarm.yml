@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - feat/ollama-github-actions-10k-20261230
+    paths:
+      - ollama-swarm-runner.mjs
+      - ollama-swarm-runner.test.mjs
+      - verify-ollama-wave.mjs
+      - .github/workflows/ollama-swarm-shard.yml
   workflow_dispatch:
     inputs:
       resume_run_id:
@@ -27,7 +32,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: heavenzfire-ollama-10k-${{ github.ref }}-${{ inputs.resume_run_id || github.run_id }}
+  group: heavenzfire-ollama-10k-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +48,14 @@ jobs:
         run: |
           node --check ollama-swarm-runner.mjs
           node --check verify-ollama-wave.mjs
+      - name: Validate resume inputs before any inference dispatch
+        env:
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_WAVE: ${{ inputs.resume_wave || 'none' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${RESUME_RUN_ID}" && "${RESUME_WAVE}" == "none" ]]; then echo 'resume_wave_required'; exit 2; fi
+          if [[ -z "${RESUME_RUN_ID}" && "${RESUME_WAVE}" != "none" ]]; then echo 'resume_run_id_required'; exit 2; fi
       - name: Run deterministic contract and receipt tests
         run: node --test ollama-swarm-runner.test.mjs
 
