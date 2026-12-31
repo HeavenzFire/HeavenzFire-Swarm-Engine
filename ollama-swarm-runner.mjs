@@ -212,9 +212,17 @@ export async function runShard({
       });
     }
     fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\n') + (failedTasks.size ? '\n' : ''), 'utf8');
+    atomicJson(checkpointPath, {
+      schema: 'heavenzfire.ollama-checkpoint.v1', run_id: runId, wave,
+      shard_id: shard, shard_count: shardCount,
+      completed_task_ids: [...completed].sort(), dlq_task_ids: [...failedTasks.keys()].sort(),
+      last_task_id: task.taskId, receipt_count: countWalLines(walPath),
+      inference_count: taskLatencies.length, last_receipt_sha256: previousHash,
+      updated_at: new Date().toISOString(), wal_sha256: sha256(fs.readFileSync(walPath, 'utf8'))
+    });
   }
 
-  fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\\n') + (failedTasks.size ? '\\n' : ''), 'utf8');
+  fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\n') + (failedTasks.size ? '\n' : ''), 'utf8');
   const finalWal = readWal(walPath);
   const inferenceReceipts = finalWal.receipts.filter((r) => r.inference_executed);
   const sorted = inferenceReceipts.map((r) => r.latency_ms).sort((a, b) => a - b);
