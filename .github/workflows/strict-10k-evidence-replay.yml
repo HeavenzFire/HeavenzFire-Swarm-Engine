@@ -1,0 +1,43 @@
+name: Strict 10k Evidence Replay
+
+on:
+  push:
+    branches:
+      - hardening/strict-10k-receipt-contract-20261231
+    paths:
+      - verify-ollama-wave.mjs
+      - .github/workflows/strict-10k-evidence-replay.yml
+
+permissions:
+  contents: read
+
+jobs:
+  replay-real-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch the 40 persisted evidence shards
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for shard in $(seq 0 39); do
+            branch="evidence/ollama-run-53029965280-w10000-s${shard}"
+            git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            destination="evidence/wave-10000/shard-${shard}"
+            mkdir -p "${destination}"
+            git archive "origin/${branch}" \
+              "swarm-evidence/run-53029965280/wave-10000/shard-${shard}" |
+              tar -x --strip-components=4 -C "${destination}"
+          done
+      - name: Independently replay strict receipt, checkpoint, and output gates
+        run: |
+          node verify-ollama-wave.mjs \
+            --run-id="run-53029965280" \
+            --wave=10000 \
+            --shard-count=40 \
+            --root=evidence
