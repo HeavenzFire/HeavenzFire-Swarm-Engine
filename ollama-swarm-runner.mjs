@@ -6,67 +6,49 @@ import { performance } from 'node:perf_hooks';
 export const MODEL = 'gemma3:1b';
 export const ROUTE = 'http://127.0.0.1:11434/api/generate';
 const TASK_TYPES = [
-  'addition', 'parity', 'ordering', 'extraction', 'triage',
-  'comparison', 'lowercase', 'multiplication', 'time_conversion', 'incident_classification'
+  'extract_ticket', 'extract_status', 'extract_owner', 'extract_region',
+  'extract_priority', 'extract_service', 'extract_queue', 'extract_environment',
+  'lowercase', 'multiplication'
 ];
 
 export function sha256(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
 }
 
-export function makeTask(runId, wave, sequence) {
+export function makeTask(runId, wave, sequence, shardCount = 1) {
   const taskId = `hf-${runId}-w${wave}-t${String(sequence).padStart(5, '0')}`;
   const agentId = `agent-${runId}-w${wave}-${String(sequence).padStart(5, '0')}`;
   const seed = Buffer.from(sha256(`${runId}|${wave}|${sequence}`), 'hex');
   const pick = (index, min, max) => min + (seed[index] % (max - min + 1));
-  const type = TASK_TYPES[(sequence - 1) % TASK_TYPES.length];
+  if (!Number.isInteger(shardCount) || shardCount < 1) throw new Error('invalid_task_shard_count');
+  const type = TASK_TYPES[Math.floor((sequence - 1) / shardCount) % TASK_TYPES.length];
   let problem;
   let expectedAnswer;
   let problemData;
 
   switch (type) {
-    case 'addition': {
-      const a = pick(0, 1, 20), b = pick(1, 1, 20);
-      problemData = { a, b };
-      problem = `Calculate ${a} + ${b}.`;
-      expectedAnswer = String(a + b);
-      break;
-    }
-    case 'parity': {
-      const value = pick(2, 1, 20);
-      problemData = { value };
-      problem = `Classify the integer ${value} as even or odd.`;
-      expectedAnswer = value % 2 === 0 ? 'even' : 'odd';
-      break;
-    }
-    case 'ordering': {
-      const values = [pick(3, 1, 20), pick(4, 1, 20)];
-      problemData = { values };
-      problem = `Put the smaller integer first and the larger integer second. Return the two values separated by one comma with no spaces: ${values[0]} and ${values[1]}.`;
-      expectedAnswer = [...values].sort((a, b) => a - b).join(',');
-      break;
-    }
-    case 'extraction': {
-      const statuses = ['active', 'paused', 'pending', 'closed'];
-      const status = statuses[pick(6, 0, statuses.length - 1)];
-      const record = `ticket=HF-${pick(7, 1000, 9999)}; owner=worker-${pick(8, 1, 48)}; status=${status}; region=west`;
-      problemData = { record, status };
-      problem = `Extract the status value from this record: ${record}`;
-      expectedAnswer = status;
-      break;
-    }
-    case 'triage': {
-      const score = pick(9, 1, 10);
-      problemData = { score };
-      problem = `Triage severity score ${score}: scores 1-3 are low, 4-7 are medium, and 8-10 are high. Return the label.`;
-      expectedAnswer = score <= 3 ? 'low' : score <= 7 ? 'medium' : 'high';
-      break;
-    }
-    case 'comparison': {
-      const a = pick(10, 1, 20), b = pick(11, 1, 20);
-      problemData = { a, b };
-      problem = `A = ${a}. B = ${b}. Is A greater than B? Return yes if A > B; otherwise return no.`;
-      expectedAnswer = a > b ? 'yes' : 'no';
+    case 'extract_ticket':
+    case 'extract_status':
+    case 'extract_owner':
+    case 'extract_region':
+    case 'extract_priority':
+    case 'extract_service':
+    case 'extract_queue':
+    case 'extract_environment': {
+      const record = {
+        ticket: `HF-${pick(7, 1000, 9999)}`,
+        status: ['active', 'paused', 'pending', 'closed'][pick(6, 0, 3)],
+        owner: `worker-${pick(8, 1, 48)}`,
+        region: ['north', 'south', 'east', 'west'][pick(18, 0, 3)],
+        priority: ['P0', 'P1', 'P2'][pick(19, 0, 2)],
+        service: ['billing', 'identity', 'search', 'storage'][pick(20, 0, 3)],
+        queue: ['triage', 'ops', 'support', 'batch'][pick(21, 0, 3)],
+        environment: ['prod', 'staging', 'dev', 'test'][pick(22, 0, 3)]
+      };
+      const field = type.replace('extract_', '');
+      problemData = { record, field };
+      problem = `Extract the exact string value of the "${field}" field from this JSON record: ${JSON.stringify(record)}`;
+      expectedAnswer = record[field];
       break;
     }
     case 'lowercase': {
@@ -82,26 +64,6 @@ export function makeTask(runId, wave, sequence) {
       problemData = { a, b };
       problem = `Calculate ${a} multiplied by ${b}.`;
       expectedAnswer = String(a * b);
-      break;
-    }
-    case 'time_conversion': {
-      const minutes = pick(16, 1, 10);
-      problemData = { minutes };
-      problem = `Convert ${minutes} minutes to seconds. Return the integer only as a string value.`;
-      expectedAnswer = String(minutes * 60);
-      break;
-    }
-    case 'incident_classification': {
-      const cases = [
-        { text: 'The parcel arrived ahead of schedule and every item is present.', answer: 'on_time' },
-        { text: 'The delivery is late and the recipient has not received the parcel.', answer: 'delayed' },
-        { text: 'The parcel arrived but one listed item is missing.', answer: 'incomplete' },
-        { text: 'The outer package and its contents were damaged in transit.', answer: 'damaged' }
-      ];
-      const item = cases[pick(17, 0, cases.length - 1)];
-      problemData = { text: item.text };
-      problem = `Classify this delivery report as on_time, delayed, incomplete, or damaged: "${item.text}"`;
-      expectedAnswer = item.answer;
       break;
     }
     default:
@@ -125,13 +87,7 @@ export function exactOutputCheck(output, task) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const keys = Object.keys(value);
     if (keys.length !== 1 || keys[0] !== 'answer' || typeof value.answer !== 'string') return false;
-    const normalize = answer => {
-      const trimmed = answer.trim();
-      if (task.domain === 'triage' || task.domain === 'incident_classification') return trimmed.toLowerCase();
-      if (task.domain === 'ordering') return trimmed.replace(/\s+/g, '');
-      return trimmed;
-    };
-    return normalize(value.answer) === normalize(task.expectedAnswer);
+    return value.answer.trim() === task.expectedAnswer.trim();
   } catch {
     return false;
   }
@@ -230,19 +186,28 @@ export async function runShard({
     }
   }
   const digest = await modelDigest(fetchImpl);
-  const tasks = Array.from({ length: wave }, (_, i) => makeTask(runId, wave, i + 1))
-    .filter((task) => (task.sequence - 1) % shardCount === shard);
+  const taskCount = Math.ceil((wave - shard) / shardCount);
+  const tasks = Array.from({ length: taskCount }, (_, i) => makeTask(runId, wave, shard + 1 + i * shardCount, shardCount));
   const taskLatencies = recovered.receipts.filter((r) => r.inference_executed).map((r) => r.latency_ms);
   const failedTasks = new Map(existingDlq);
   for (const id of completed) failedTasks.delete(id);
   let newlyAttempted = 0;
+  const logProgress = processed => {
+    if (processed % 10 === 0 || processed === tasks.length) console.log(JSON.stringify({
+      event: 'shard_progress', run_id: runId, wave, shard_id: shard, shard_count: shardCount,
+      processed, task_count: tasks.length, completed: completed.size, dlq: failedTasks.size,
+      inference_calls: taskLatencies.length
+    }));
+  };
 
-  for (const task of tasks) {
+  for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
+    const task = tasks[taskIndex];
     if (completed.has(task.taskId)) {
       failedTasks.delete(task.taskId);
+      logProgress(taskIndex + 1);
       continue;
     }
-    if (failedTasks.has(task.taskId) && !replayDlq) continue;
+    if (failedTasks.has(task.taskId) && !replayDlq) { logProgress(taskIndex + 1); continue; }
     newlyAttempted++;
     let success = false;
     let lastError = 'exact_output_mismatch';
@@ -329,6 +294,7 @@ export async function runShard({
       inference_count: taskLatencies.length, last_receipt_sha256: previousHash,
       updated_at: new Date().toISOString(), wal_sha256: sha256(fs.readFileSync(walPath, 'utf8'))
     });
+    logProgress(taskIndex + 1);
   }
 
   fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\n') + (failedTasks.size ? '\n' : ''), 'utf8');
