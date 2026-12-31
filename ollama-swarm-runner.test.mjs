@@ -27,22 +27,7 @@ test('task generator produces ten deterministic problem types with independently
   for (const task of tasks) {
     assert.equal(JSON.parse(task.expectedOutput).answer, task.expectedAnswer);
     assert.match(task.prompt, /Return exactly one JSON object/);
-    assert.doesNotMatch(task.prompt, new RegExp(task.expectedOutput.replace(/[.*+?^${}()|[\]\\]/g, '\\test('task identities and contexts are unique and deterministic', () => {
-  const a = makeTask('run-123', 144, 1);
-  const b = makeTask('run-123', 144, 2);
-  assert.notEqual(a.taskId, b.taskId);
-  assert.notEqual(a.agentId, b.agentId);
-  assert.notEqual(a.contextSha256, b.contextSha256);
-  assert.deepEqual(makeTask('run-123', 144, 1), a);
-});
-
-test('exact output contract accepts only the four task-bound fields', () => {
-  const task = makeTask('run-123', 144, 1);
-  assert.equal(exactOutputCheck(task.expectedOutput, task), true);
-  assert.equal(exactOutputCheck(JSON.stringify({ task_id: task.taskId }), task), false);
-  assert.equal(exactOutputCheck(JSON.stringify({ ...JSON.parse(task.expectedOutput), extra: 'x' }), task), false);
-  assert.equal(exactOutputCheck('not-json', task), false);
-});')));
+    assert.equal(task.prompt.includes(task.expectedOutput), false);
   }
   const add = tasks[0];
   assert.equal(add.expectedAnswer, String(add.problemData.a + add.problemData.b));
