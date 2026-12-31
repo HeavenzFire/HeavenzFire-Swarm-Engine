@@ -126,6 +126,7 @@ export async function runShard({
     .filter((task) => (task.sequence - 1) % shardCount === shard);
   const taskLatencies = recovered.receipts.filter((r) => r.inference_executed).map((r) => r.latency_ms);
   const failedTasks = new Map(existingDlq);
+  for (const id of completed) failedTasks.delete(id);
   let newlyAttempted = 0;
 
   for (const task of tasks) {
@@ -194,7 +195,7 @@ export async function runShard({
         shard_id: shard, shard_count: shardCount,
         completed_task_ids: [...completed].sort(),
         dlq_task_ids: [...failedTasks.keys()].sort(),
-        last_task_id: task.taskId, receipt_count: recovered.receipts.length + countWalLines(walPath),
+        last_task_id: task.taskId, receipt_count: countWalLines(walPath),
         inference_count: taskLatencies.length, last_receipt_sha256: previousHash,
         updated_at: endAt, wal_sha256: sha256(fs.readFileSync(walPath, 'utf8'))
       };
@@ -212,6 +213,7 @@ export async function runShard({
     fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\n') + (failedTasks.size ? '\n' : ''), 'utf8');
   }
 
+  fs.writeFileSync(dlqPath, [...failedTasks.values()].map((item) => JSON.stringify(item)).join('\\n') + (failedTasks.size ? '\\n' : ''), 'utf8');
   const finalWal = readWal(walPath);
   const inferenceReceipts = finalWal.receipts.filter((r) => r.inference_executed);
   const sorted = inferenceReceipts.map((r) => r.latency_ms).sort((a, b) => a - b);
