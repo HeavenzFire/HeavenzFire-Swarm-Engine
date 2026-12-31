@@ -1,0 +1,31 @@
+{
+  "schema": "heavenzfire.ollama-checkpoint.v1",
+  "run_id": "run-53013834179",
+  "wave": 144,
+  "shard_id": 4,
+  "shard_count": 6,
+  "completed_task_ids": [],
+  "dlq_task_ids": [
+    "hf-run-53013834179-w144-t00005",
+    "hf-run-53013834179-w144-t00011",
+    "hf-run-53013834179-w144-t00017",
+    "hf-run-53013834179-w144-t00023",
+    "hf-run-53013834179-w144-t00029",
+    "hf-run-53013834179-w144-t00035",
+    "hf-run-53013834179-w144-t00041",
+    "hf-run-53013834179-w144-t00047",
+    "hf-run-53013834179-w144-t00053",
+    "hf-run-53013834179-w144-t00059",
+    "hf-run-53013834179-w144-t00065",
+    "hf-run-53013834179-w144-t00071",
+    "hf-run-53013834179-w144-t00077",
+    "hf-run-53013834179-w144-t00083",
+    "hf-run-53013834179-w144-t00089"
+  ],
+  "last_task_id": "hf-run-53013834179-w144-t00095",
+  "receipt_count": 46,
+  "inference_count": 46,
+  "last_receipt_sha256": "3a547cbe12081e97bca7a499a73ff553d1b3b6e39f596d884bfe349082c61b77",
+  "updated_at": "2026-12-31T18:13:51.479Z",
+  "wal_sha256": "ddef65ca26df0bf7fdd97514c7fd6d533cb756d888cad92782b3f5ddf4a92ce8"
+}
