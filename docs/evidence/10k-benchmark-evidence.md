@@ -1,6 +1,6 @@
 # 10,000-task inference benchmark: evidence and claim boundaries
 
-**Status:** benchmark evidence exists; strict-verifier replay against the persisted 10,000 receipts is the next gate.  
+**Status:** the original 10,000-task benchmark passed its original gate, and a stricter verifier has since replayed all 10,000 persisted receipts across all 40 shards successfully. This is benchmark evidence, not a claim of general intelligence or production readiness.  
 **Purpose:** portfolio and grant evidence. This document is not a claim of general intelligence or production readiness.
 
 ## Verified execution record
@@ -82,15 +82,55 @@ The workload is a deterministic synthetic task mix (field extraction, lowercase 
 
 ## Strict verification status
 
-The branch `hardening/strict-10k-receipt-contract-20261231` contains a stricter verifier and six adversarial contract tests.
+**<badge> VERIFIED: full persisted-evidence replay passed </badge>**
 
-- Branch HEAD at documentation time: `b731428bd0154f48bd92a3acad3497a3ec7a17ec`
-- Hardening CI run: [53047204470](https://github.com/HeavenzFire/HeavenzFire-Swarm-Engine/actions/runs/53047204470)
-- Syntax check: passed.
-- Contract tests: 6 passed, 0 failed.
-- The six tests cover acceptance of a valid hash-chained fixture and rejection of five malformed receipt/checkpoint conditions.
+The branch `hardening/strict-10k-receipt-contract-20261231` contains the strict verifier and six adversarial contract tests.
 
-**Important remaining gate:** these six tests use generated fixtures. The hardened verifier has not yet been demonstrated against the persisted 10,000 real-run receipts. Do not call the strict verifier independently validated on the full benchmark until that replay passes.
+- Branch HEAD: `500de92729aa5c1216871ba6cd8043e25cb07e4f`
+- Strict replay workflow: [run 53048649853](https://github.com/HeavenzFire/HeavenzFire-Swarm-Engine/actions/runs/53048649853)
+- Run event: `push`
+- Run conclusion: `success`
+- Job: `replay-real-evidence` — success
+- Adversarial contract tests: **6 passed, 0 failed**
+- Evidence retrieval: all 40 persisted shard branches fetched successfully
+- Full replay: all 10,000 receipts and 40 checkpoints passed the strict verifier
+
+The replay recomputed the receipt-chain integrity, task identity and expected outputs, model identity, inference execution markers, shard assignment, checkpoint/WAL hashes, completed-task sets, DLQ consistency, latency intervals, and concurrency from the persisted evidence.
+
+### Strict replay result
+
+| Measure | Independently replayed result |
+|---|---:|
+| Attempted tasks | 10,000 |
+| Completed tasks | 10,000 |
+| Inference executions | 10,000 |
+| Receipt records | 10,000 |
+| Failed tasks | 0 |
+| DLQ entries | 0 |
+| Shards | 40 |
+| Checkpoints | 40 |
+| Maximum overlapping inferences | 20 |
+| Maximum overlapping shards | 20 |
+| Throughput | 11.749459 tasks/sec |
+| P50 latency | 1,019 ms |
+| P95 latency | 1,663 ms |
+| P99 latency | 1,797 ms |
+| Gemini calls | 0 |
+| Paid inference calls | 0 |
+
+The strict verifier also independently classified exactly 1,000 successful tasks in each of the ten task categories: eight structured-field extraction tasks, lowercase conversion, and multiplication.
+
+The replay's aggregate receipt-chain digest is:
+
+`49c10cf50072535d1628706917b06d7d86ee3fd2842344b1ad883de3b3fda3e1`
+
+The GitHub Actions run ID and logical evidence run ID are intentionally distinct:
+
+- Verification workflow run: `53048649853`
+- Original inference workflow run: `53032522592`
+- Logical run represented by the 40 persisted shards: `run-53029965280`
+
+This is now stronger than the original summary-only evidence: the strict verifier successfully fetched and rechecked the real persisted receipts rather than relying on the summary's counts. The six adversarial tests validate selected rejection cases; they do not constitute exhaustive formal verification.
 
 ## The fair economic comparison we still need
 
