@@ -12,7 +12,7 @@ SEED = "HEAVENZFIRE-IQP-VORTEX-BENCHMARK-V1-20261231"
 SIZES = [4, 6, 8, 10, 12, 20, 30, 40, 50]
 LABELS = [1, 2, 4, 8, 7, 5, 3, 6]
 MATERIAL_LABELS = {1, 2, 4, 8, 7, 5}
-VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.0"
+VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.1"
 
 
 def canonical(value):
@@ -125,6 +125,11 @@ def verify_bundle(bundle):
             raw = canonical(circuit)
             rows.append({
                 "n": circuit["n"],
+                "vertex_labels": circuit["vertex_labels"],
+                "edge_classes": circuit["edge_classes"],
+                "edges": circuit["edges"],
+                "one_body_phase_k": circuit["one_body_phase_k"],
+                "two_body_phase_k": circuit["two_body_phase_k"],
                 "edge_count": len(circuit["edges"]),
                 "canonical_bytes_sha256": digest(raw),
                 "circuit_sha256": circuit["circuit_sha256"],
@@ -157,7 +162,7 @@ def main():
         "test_execution": {
             "status": "PASS" if tests_ok else "NOT_RUN",
             "command": "python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -v",
-            "test_count": 9 if tests_ok else None
+            "test_count": 10 if tests_ok else None
         },
         "per_size": rows,
         "byte_identical_for_every_size": all_identical,
