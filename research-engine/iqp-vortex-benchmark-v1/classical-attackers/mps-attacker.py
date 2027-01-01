@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 ALLOWED_CHI = (64, 128, 256)
 ALLOWED_ORDERINGS = ("natural", "reverse", "span_local_opt")
 

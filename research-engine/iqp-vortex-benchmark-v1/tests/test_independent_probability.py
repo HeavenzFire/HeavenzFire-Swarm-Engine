@@ -98,8 +98,9 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         samples = ["0000"] * oracle.REQUIRED_SAMPLES
         receipt = make_sample_receipt(contract, samples, probabilities)
         receipt["probability_vector_sha256"] = "sha256:" + "0" * 64
+        receipt["sampling_distribution_sha256"] = "sha256:" + "0" * 64
         rehash_receipt(receipt)
-        with self.assertRaisesRegex(ValueError, "probability oracle hash mismatch"):
+        with self.assertRaisesRegex(ValueError, "exact sampler probability hash differs from independent oracle"):
             oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
 
     def test_tampered_samples_hash_fails(self):
