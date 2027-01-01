@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate reproducible 20x50k IQP, uniform, and chi=64 TT-SVD MPS streams."""
 from __future__ import annotations
-import argparse, hashlib, importlib.util, json
+import argparse, hashlib, importlib.util, json, os
 from pathlib import Path
 import numpy as np
 
@@ -150,7 +150,7 @@ def main():
         "provenance":{
             "sampler_source_commit":"70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
             "mps_reference_commit":"7e1b18d5fd4277ae595f08c8db8259f21f96989c",
-            "generator_commit":"current XEB branch HEAD at workflow checkout"
+            "generator_commit":os.environ.get("GITHUB_SHA","unknown")
         }
     }
     (out/"run-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n",encoding="utf-8")
