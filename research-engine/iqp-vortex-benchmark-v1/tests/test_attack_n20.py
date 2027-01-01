@@ -37,6 +37,12 @@ class N20AttackTests(unittest.TestCase):
         self.assertGreater(fidelity, 1.0 - 1e-10)
         self.assertTrue(all(row["discarded_squared_singular_weight"] >= 0
                             for row in ledger))
+        exact_prob = np.abs(exact) ** 2
+        samples = attack.sample_mps(cores, 20_000, seed=29)
+        indices = np.fromiter((int(s, 2) for s in samples), dtype=np.int64)
+        counts = np.bincount(indices, minlength=1 << 4)
+        empirical_tvd = float(0.5 * np.abs(counts / len(samples) - exact_prob).sum())
+        self.assertLessEqual(empirical_tvd, 0.03)
 
     def test_tt_svd_product_state_reconstructs_and_samples(self):
         state = np.ones(1 << 20, dtype=np.complex128) / np.sqrt(1 << 20)
