@@ -34,3 +34,19 @@ test('legacy Gemini workflow jobs are disabled', () => {
   assert.match(legacy, /preflight:\s*\n\s+if: false/);
   assert.match(legacy, /execute_shard:\s*\n\s+if: false/);
 });
+
+test('pull-request validation supplies safe planning defaults when workflow_dispatch inputs are absent', () => {
+  for (const expected of ["MODE: ${{ inputs.mode || 'canary' }}", 'SHARD_COUNT: ${{ inputs.shard_count || 1 }}', 'TASKS: ${{ inputs.tasks_per_shard || 20 }}', 'PARALLEL: ${{ inputs.max_parallel || 1 }}', 'RPM: ${{ inputs.total_rpm || 0 }}', 'TPM: ${{ inputs.total_tpm || 0 }}', 'RPD: ${{ inputs.total_rpd || 0 }}', 'BUDGET: ${{ inputs.budget_usd || 0 }}']) {
+    assert.ok(workflow.includes(expected), 'missing safe non-dispatch default: ' + expected);
+  }
+});
+
+test('RPD job conditions use arithmetic-free comparisons and guard exact reservation before credentials', () => {
+  assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
+  assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
+  assert.doesNotMatch(workflow, /inputs\.total_rpd\s*[<>]=?\s*inputs\.tasks_per_shard\s*\+/);
+  assert.ok(workflow.includes('(( RPD >= TASKS + 2 ))'));
+  const guard = workflow.indexOf('Enforce exact RPD reservation before credential access');
+  const credentials = workflow.indexOf('Check credential presence and bounds');
+  assert.ok(guard >= 0 && credentials > guard, 'exact reservation must be checked before credential access');
+});

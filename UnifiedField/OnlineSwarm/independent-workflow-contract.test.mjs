@@ -4,6 +4,10 @@ import fs from 'node:fs';
 
 const workflow = fs.readFileSync('.github/workflows/gemini-independent-agents.yml', 'utf8');
 
+test('pull requests targeting main run the independent workflow verification job', () => {
+  assert.match(workflow, /pull_request:\s*\n\s+branches: \[main\]/);
+});
+
 test('workflow is dispatchable and runs safe branch-only CI', () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /hardbake\/swarm-engine-bootstrap-20261230/);
@@ -41,4 +45,13 @@ test('independent-agent workflow accepts serial concurrency and defaults to one'
   assert.match(workflow, /max_parallel:[\s\S]*?default: 1/);
   assert.ok(workflow.includes('inputs.max_parallel >= 1 && inputs.max_parallel <= 64'));
   assert.ok(workflow.includes('max-parallel: ${{ inputs.max_parallel || 1 }}'));
+});
+
+
+test('RPD job conditions avoid unsupported expression arithmetic and shell guard keeps +2 margin', () => {
+  assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
+  assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
+  assert.doesNotMatch(workflow, /inputs\.total_rpd\s*[<>]=?\s*inputs\.tasks_per_shard\s*\+/);
+  assert.ok(workflow.includes('RPD >= TASKS + 2'));
+  assert.ok(workflow.includes('Enforce exact RPD reservation before credential access'));
 });
