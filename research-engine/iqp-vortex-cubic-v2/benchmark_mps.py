@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import tempfile
+from itertools import combinations
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,7 +76,7 @@ def make_circuit(n: int, density: float, seed: str):
         for left, right in edges
     ]
     cubic_supports = [
-        support for support in __import__("itertools").combinations(range(n), 3)
+        support for support in combinations(range(n), 3)
         if _cubic_keep(seed, support) < density
     ]
     cubic_phases = [
