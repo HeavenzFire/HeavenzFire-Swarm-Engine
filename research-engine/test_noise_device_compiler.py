@@ -8,18 +8,18 @@ compiler = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(compiler)
 
 def candidate():
-    return {"n": 3, "treewidth_lower_bound": 25,
+    return {"n": 30, "treewidth_lower_bound": 25,
             "treewidth_certificate": {"verified_independently": True},
             "cubic_density": 0.25, "nested_cubic": False, "delta": 0.15,
             "a": 0.498, "anticoncentration": 2.0, "mps_chi_threshold": 4096,
-            "logical_qubit_map": {"0": "q0", "1": "q1", "2": "q2"},
+            "logical_qubit_map": {str(i): f"q{i}" for i in range(30)},
             "edges": [["0", "2"], ["1", "2"]]}
 
 def device():
     return {"calibration_timestamp_utc": "2027-01-01T00:00:00Z",
             "calibration_snapshot_sha256": "a" * 64,
-            "qubits": ["q0", "q1", "q2", "q3"],
-            "coupling_edges": [["q0", "q1"], ["q1", "q2"], ["q2", "q3"]],
+            "qubits": [f"q{i}" for i in range(30)],
+            "coupling_edges": [[f"q{i}", f"q{i+1}"] for i in range(29)],
             "gate_error": {"one_qubit": 0.001, "two_qubit": 0.01, "readout": 0.02}}
 
 class NoiseDeviceCompilerTests(unittest.TestCase):
