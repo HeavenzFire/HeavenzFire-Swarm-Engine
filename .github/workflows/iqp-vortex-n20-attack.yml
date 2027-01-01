@@ -1,5 +1,5 @@
 name: IQP Vortex Build 1 n20 attacker audit
-# Current revision independently reconstructs serialized MPS tensors and discarded-weight ledgers.
+# Current revision includes the per-gate discarded-weight gate key fix.
 # Explicit right-environment MPS sampler regression is included in the current branch head.
 on:
   push:
