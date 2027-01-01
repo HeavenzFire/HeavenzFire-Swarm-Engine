@@ -149,6 +149,8 @@ class IntegrationReceiptTests(unittest.TestCase):
         self.assertIn("ABSTAIN", protocol)
         self.assertIn("NOT RUN", protocol)
 
+        self.assertIn("3.907364130561024e-15", protocol)
+
     def test_access_research_documents_public_compute_disclosure(self):
         root = Path(__file__).resolve().parents[1]
         access = (root / "QUANTUM-ACCESS-ROUTES-2027-01-01.md").read_text(encoding="utf-8")
