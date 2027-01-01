@@ -68,6 +68,13 @@ def run(args):
         "python": platform.python_version(),
         "numpy": np.__version__,
         "method": "gate-by-gate MPS with adjacent SWAP routing; final statevector contracted for exact comparison",
+        "metric_definitions": {
+            "raw_discarded_squared_weight_sum": "sum of unnormalized squared singular-value tails over all truncations; not a global probability",
+            "relative_discarded_weight_sum": "sum over truncations of discarded squared singular-value weight divided by total squared singular-value weight at that truncation; a diagnostic sum, not a global error probability",
+            "max_relative_discarded_weight": "largest per-truncation relative discarded squared weight",
+            "norm_before_normalization": "contracted MPS statevector norm before final normalization",
+            "pre_normalization_norm_deviation": "absolute difference of pre-normalization norm from one",
+        },
         "orderings": "natural, reverse, deterministic pair-swap local minimum of total interaction span",
         "results": []
     }
@@ -106,7 +113,12 @@ def run(args):
                         "exact_seconds": exact_seconds,
                         "max_bond": meta["max_bond"],
                         "swap_count": meta["swap_count"],
-                        "discarded_weight_sum": meta["discarded_weight_sum"],
+                        "raw_discarded_squared_weight_sum": meta["raw_discarded_squared_weight_sum"],
+                        "relative_discarded_weight_sum": meta["relative_discarded_weight_sum"],
+                        "max_relative_discarded_weight": meta["max_relative_discarded_weight"],
+                        "truncation_count": meta["truncation_count"],
+                        "norm_before_normalization": meta["norm_before_normalization"],
+                        "pre_normalization_norm_deviation": meta["pre_normalization_norm_deviation"],
                         "state_fidelity": float(abs(np.vdot(exact, approx)) ** 2),
                         "linear_xeb": float((1 << n) * np.sum(ideal_p * approx_p) - 1),
                         "max_scaled_ideal_probability": float((1 << n) * ideal_p.max()),
