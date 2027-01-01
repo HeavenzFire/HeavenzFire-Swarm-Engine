@@ -45,7 +45,13 @@ class IndependentHardContractTests(unittest.TestCase):
     def test_build1_family_rejected(self):
         c=base(); c["family"]="iqp_quadratic"; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="schema_family")["status"],"FAIL")
-    def test_claimed_measured_scalars_still_abstain_without_frozen_estimators(self):\n        c=base(); c["contract_sha256"]=v.contract_digest(c)\n        statuses={x["name"]:x["status"] for x in v.verify(c)["checks"]}\n        self.assertEqual(statuses["a_metric"],"ABSTAIN")\n        self.assertEqual(statuses["anticoncentration"],"ABSTAIN")\n        self.assertEqual(statuses["chi4096"],"ABSTAIN")\n    def test_unmeasured_a_metric_abstains(self):
+    def test_claimed_measured_scalars_still_abstain_without_frozen_estimators(self):
+        c=base(); c["contract_sha256"]=v.contract_digest(c)
+        statuses={x["name"]:x["status"] for x in v.verify(c)["checks"]}
+        self.assertEqual(statuses["a_metric"],"ABSTAIN")
+        self.assertEqual(statuses["anticoncentration"],"ABSTAIN")
+        self.assertEqual(statuses["chi4096"],"ABSTAIN")
+    def test_unmeasured_a_metric_abstains(self):
         c=base(); c["a_metric"]["status"]="inferred"; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="a_metric")["status"],"ABSTAIN")
 
