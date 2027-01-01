@@ -7,7 +7,7 @@ on:
       - ".github/workflows/cubic-v2-mps-validation.yml"
   push:
     branches:
-      - "feat/iqp-vortex-cubic-mps-validation-20261231"
+      - "feat/iqp-vortex-*"
     paths:
       - "research-engine/iqp-vortex-cubic-v2/**"
       - ".github/workflows/cubic-v2-mps-validation.yml"
