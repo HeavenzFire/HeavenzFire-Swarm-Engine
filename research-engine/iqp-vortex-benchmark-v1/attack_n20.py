@@ -39,21 +39,22 @@ def load_generator():
     return module
 
 
-def exact_ideal_probabilities(contract: dict) -> np.ndarray:
-    """Independent direct evaluation of p2(x), followed by an in-place FWHT."""
-    if contract.get("family") != "iqp_quadratic" or contract.get("n") != N:
-        raise ValueError("expected the frozen Build-1 quadratic n=20 contract")
-    size = 1 << N
+def exact_statevector(contract: dict) -> np.ndarray:
+    """Direct Build-1 f2 evaluation and flat FWHT; independent of MPS gate code."""
+    n = int(contract["n"])
+    if contract.get("family") != "iqp_quadratic":
+        raise ValueError("expected frozen Build-1 quadratic contract")
+    size = 1 << n
     indices = np.arange(size, dtype=np.uint32)
     phase = np.zeros(size, dtype=np.float64)
     scale = 2.0 * np.pi / 9.0
     for item in contract["one_body_phase_k"]:
-        bit = (indices >> (N - 1 - item["index"])) & 1
+        bit = (indices >> (n - 1 - item["index"])) & 1
         phase += (scale * item["phase_k"]) * (1.0 - 2.0 * bit)
     for item in contract["two_body_phase_k"]:
         j, k = item["edge"]
-        bj = (indices >> (N - 1 - j)) & 1
-        bk = (indices >> (N - 1 - k)) & 1
+        bj = (indices >> (n - 1 - j)) & 1
+        bk = (indices >> (n - 1 - k)) & 1
         phase += (scale * item["phase_k"]) * (1.0 - 2.0 * bj) * (1.0 - 2.0 * bk)
     amplitudes = np.exp(1j * phase).astype(np.complex128)
     stride = 1
@@ -65,7 +66,13 @@ def exact_ideal_probabilities(contract: dict) -> np.ndarray:
         view[:, stride:] = left - right
         stride *= 2
     amplitudes /= size
-    probabilities = np.square(np.abs(amplitudes), dtype=np.float64)
+    return amplitudes
+
+
+def exact_ideal_probabilities(contract: dict) -> np.ndarray:
+    if contract.get("n") != N:
+        raise ValueError("n=20 exact probability interface requires n=20")
+    probabilities = np.square(np.abs(exact_statevector(contract)), dtype=np.float64)
     total = float(probabilities.sum(dtype=np.float64))
     if not np.isfinite(total) or abs(total - 1.0) > 2e-10:
         raise ArithmeticError(f"ideal probability normalization failed: {total}")
@@ -89,6 +96,80 @@ def tt_svd(amplitudes: np.ndarray, chi: int):
         left_dim = keep
     cores.append(tensor.reshape(left_dim, 2, 1))
     return cores, discarded
+
+
+def apply_adjacent_two_site_gate(cores, left_site: int, gate: np.ndarray, chi: int):
+    """Apply a 4x4 two-qubit gate and truncate its updated bond by SVD."""
+    first, second = cores[left_site], cores[left_site + 1]
+    theta = np.einsum("aib,bjc->aijc", first, second, optimize=True)
+    left_dim, _, _, right_dim = theta.shape
+    block = theta.reshape(left_dim, 4, right_dim)
+    block = np.einsum("uv,avc->auc", gate, block, optimize=True)
+    matrix = block.reshape(left_dim * 2, 2 * right_dim)
+    u, singular, vh = np.linalg.svd(matrix, full_matrices=False)
+    keep = min(chi, len(singular))
+    discarded = float(np.dot(singular[keep:], singular[keep:]))
+    cores[left_site] = u[:, :keep].reshape(left_dim, 2, keep)
+    cores[left_site + 1] = (singular[:keep, None] * vh[:keep, :]).reshape(
+        keep, 2, right_dim
+    )
+    return discarded
+
+
+def simulate_iqp_mps(contract: dict, chi: int):
+    """Build the IQP state directly from one-/two-site gates; never load a statevector."""
+    n = int(contract["n"])
+    if contract.get("family") != "iqp_quadratic":
+        raise ValueError("MPS attacker accepts Build-1 quadratic circuits only")
+    scale = 2.0 * np.pi / 9.0
+    cores = []
+    for _ in range(n):
+        core = np.zeros((1, 2, 1), dtype=np.complex128)
+        core[0, 0, 0] = 1.0 / np.sqrt(2.0)
+        core[0, 1, 0] = 1.0 / np.sqrt(2.0)
+        cores.append(core)
+
+    for item in contract["one_body_phase_k"]:
+        theta = scale * item["phase_k"]
+        cores[item["index"]][:, 0, :] *= np.exp(1j * theta)
+        cores[item["index"]][:, 1, :] *= np.exp(-1j * theta)
+
+    ledger = []
+    zz_cache = {}
+    swap = np.zeros((4, 4), dtype=np.complex128)
+    swap[0, 0] = swap[3, 3] = 1.0
+    swap[1, 2] = swap[2, 1] = 1.0
+
+    for item in contract["two_body_phase_k"]:
+        j, k = item["edge"]
+        theta = scale * item["phase_k"]
+        gate = zz_cache.get(item["phase_k"])
+        if gate is None:
+            phases = np.array([1.0, -1.0, -1.0, 1.0], dtype=np.float64)
+            gate = np.diag(np.exp(1j * theta * phases))
+            zz_cache[item["phase_k"]] = gate
+        # Bring logical site k next to j, apply ZZ, then restore the frozen site order.
+        for pos in range(k - 1, j, -1):
+            lost = apply_adjacent_two_site_gate(cores, pos, swap, chi)
+            ledger.append({"operation": "swap_forward", "edge": [j, k],
+                           "bond": pos, "discarded_squared_singular_weight": lost})
+        lost = apply_adjacent_two_site_gate(cores, j, gate, chi)
+        ledger.append({"operation": "zz", "edge": [j, k], "bond": j,
+                       "discarded_squared_singular_weight": lost})
+        for pos in range(j + 1, k):
+            lost = apply_adjacent_two_site_gate(cores, pos, swap, chi)
+            ledger.append({"operation": "swap_restore", "edge": [j, k],
+                           "bond": pos, "discarded_squared_singular_weight": lost})
+
+    # Final H layer maps the diagonal IQP state into the computational output basis.
+    inv_sqrt2 = 1.0 / np.sqrt(2.0)
+    for site, core in enumerate(cores):
+        zero = core[:, 0, :].copy()
+        one = core[:, 1, :].copy()
+        core[:, 0, :] = (zero + one) * inv_sqrt2
+        core[:, 1, :] = (zero - one) * inv_sqrt2
+        cores[site] = core
+    return cores, ledger
 
 
 def reconstruct_mps(cores) -> np.ndarray:
@@ -202,34 +283,12 @@ def main():
         "samples": uniform_samples,
     }
 
-    exact_state = np.sqrt(ideal).astype(np.complex128)
-    # Preserve the actual complex phases of the state, not sqrt(probability).
-    # Re-evaluate the diagonal IQP phase before applying the same Walsh transform.
-    size = 1 << N
-    indices = np.arange(size, dtype=np.uint32)
-    phase = np.zeros(size, dtype=np.float64)
-    scale = 2.0 * np.pi / 9.0
-    for item in contract["one_body_phase_k"]:
-        b = (indices >> (N - 1 - item["index"])) & 1
-        phase += scale * item["phase_k"] * (1.0 - 2.0 * b)
-    for item in contract["two_body_phase_k"]:
-        j, k = item["edge"]
-        bj = (indices >> (N - 1 - j)) & 1
-        bk = (indices >> (N - 1 - k)) & 1
-        phase += scale * item["phase_k"] * (1.0 - 2.0 * bj) * (1.0 - 2.0 * bk)
-    exact_state = np.exp(1j * phase)
-    stride = 1
-    while stride < size:
-        view = exact_state.reshape(-1, 2 * stride)
-        left, right = view[:, :stride].copy(), view[:, stride:].copy()
-        view[:, :stride], view[:, stride:] = left + right, left - right
-        stride *= 2
-    exact_state /= size
+    exact_state = exact_statevector(contract)
 
     mps_rows = []
     for chi in CHI_VALUES:
         arm_start = time.monotonic()
-        cores, discarded = tt_svd(exact_state, chi)
+        cores, gate_ledger = simulate_iqp_mps(contract, chi)
         approx = reconstruct_mps(cores)
         norm = float(np.vdot(approx, approx).real)
         overlap = np.vdot(exact_state, approx)
@@ -238,12 +297,14 @@ def main():
         state_tvd = float(0.5 * np.abs(approx_prob - ideal).sum(dtype=np.float64))
         samples = sample_mps(cores, SAMPLES, MPS_SEED + chi)
         arm_seconds = time.monotonic() - arm_start
+        discarded = [row["discarded_squared_singular_weight"] for row in gate_ledger]
         mps_rows.append({
             "chi": chi,
-            "identity": "tt-svd-compressed-exact-n20-reference/1",
-            "construction": "open-boundary left-to-right TT-SVD; truncation to largest chi singular values",
+            "identity": "independent-iqp-circuit-to-mps-tebd/1",
+            "construction": "product |+> MPS; diagonal one-site Z and nonlocal ZZ gates via adjacent SWAP network; final H layer; SVD truncation after every two-site gate",
             "site_order": "qubit_0_most_significant_to_qubit_19",
-            "discarded_squared_singular_weight_per_bond": discarded,
+            "gate_ledger": gate_ledger,
+            "discarded_squared_singular_weight_per_gate": discarded,
             "discarded_squared_singular_weight_sum": float(sum(discarded)),
             "mps_norm_squared_before_sampling": norm,
             "state_fidelity_to_exact_reference": fidelity,
@@ -333,9 +394,10 @@ def main():
         "uniform_arm": arms["uniform"],
         "mps_arms": mps_rows,
         "mps_interpretation": (
-            "This is a chi-convergence/compression attack initialized from the exact "
-            "n=20 reference statevector. It is not an independent efficient simulator; "
-            "do not compare its runtime to a physical sampler or claim classical hardness."
+            "The MPS arm is constructed directly from the frozen IQP gate contract and "
+            "does not use the exact statevector as its input. The exact statevector is "
+            "used only as an independent n=20 reference for fidelity/TVD scoring. "
+            "This is a classical MPS emulator, not a physical sampler."
         ),
         "scoring": {
             "linear_xeb": "2^n * mean(p_ideal(sample)) - 1",
