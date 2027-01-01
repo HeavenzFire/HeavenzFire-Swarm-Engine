@@ -22,7 +22,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run offline budget-gate tests only
-        run: python -m unittest research-engine/iqp-vortex-benchmark-v1/tests/test_noise_hardware_budget_gate.py -v
+        run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_noise_hardware_budget_gate.py' -v
       - name: Confirm no-ledger state remains NOT RUN
-        run: python research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py
-        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          python research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py
+          status=$?
+          set -e
+          test "$status" -eq 2
