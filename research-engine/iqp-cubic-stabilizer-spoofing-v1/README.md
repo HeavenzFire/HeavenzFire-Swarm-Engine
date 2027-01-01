@@ -14,7 +14,7 @@ This isolated audit layer does not modify frozen Build 1, the cubic candidate ge
 
 `mps-sweep.py` applies each diagonal cubic rotation as parity-compute / single-site phase / parity-uncompute using routed nearest-neighbour CNOTs. Each adjacent two-site update is contracted and SVD-truncated at the selected chi. The final H^n layer is applied before computational-basis sampling, so this is the standard IQP readout rather than sampling the diagonal-state's trivially uniform computational basis.
 
-The sweep requests chi=16,32,64,128,256,512,1024,2048,4096 for each n=30/40/50 at the 0.25 density contract. A deterministic per-attempt and total-work preflight marks higher chi values ABSTAIN before allocation when they exceed the declared budgets. Executed rows retain 10,000 raw samples, SHA-256, bond dimensions, discarded-weight diagnostics, SVD counts, wall time, and process peak RSS. The independent verifier checks the candidate binding, full chi ledger, raw sample files and hashes, resource caps, and ABSTAIN semantics.
+The sweep requests chi=16,32,64,128,256,512,1024,2048,4096 for each n=30/40/50 at the 0.25 density contract. A deterministic per-attempt and total-work preflight marks higher chi values ABSTAIN before allocation when they exceed the declared budgets. Executed rows retain 10,000 raw samples, SHA-256, bond dimensions, discarded-weight diagnostics, SVD counts, wall time, and process peak RSS. The verifier checks candidate binding, the full chi ledger, raw sample-file hashes and shape, resource caps, and ABSTAIN semantics. Sample hashes and deterministic seed identifiers provide reproducibility metadata; they are not a cryptographic producer attestation or an independent reimplementation of the sampler.
 
 Small-n tests compare the MPS output state against an independently computed dense IQP statevector (n<=12). The n=30/40/50 candidate states do not have an independently validated complete exact probability vector in this run; therefore reference fidelity, XEB, and TVD remain ABSTAIN/UNAVAILABLE. The product of per-truncation retained norms is explicitly a diagnostic, not a fidelity bound. Execution PASS is not a quantum-advantage claim.
 
@@ -23,6 +23,8 @@ Small-n tests compare the MPS output state against an independently computed den
 - Stabilizer: independently recompute the Clifford applicability predicate from candidate phase_k values. A nonzero phase is not a Clifford pi/4 Pauli rotation; no stabilizer sampler is claimed.
 - Pauli-path: NOT RUN until path ordering, cutoff, omitted-mass/error bound, raw samples and resource ledger are implemented.
 - Spoofing: tamper-guard regression tests are not an adversarial sampling run.
+
+The supported resource-metered runtime is Linux/POSIX (the CI runner). The workflow limits the whole sweep to 55 minutes, one hour per job, and cancels superseded runs for the same PR. It requires at least one executed chi value for each of n=30, 40 and 50; if any size cannot execute within the declared caps, CI fails rather than counting an all-ABSTAIN size as verified.
 
 ## Reproduce
 
