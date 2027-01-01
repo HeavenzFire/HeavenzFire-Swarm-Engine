@@ -57,6 +57,36 @@ class GateByGateMPSTests(unittest.TestCase):
         state = exact_statevector(5, self.fixture_gates(5))
         self.assertAlmostEqual(float(np.linalg.norm(state)), 1.0, places=12)
 
+    def test_randomized_full_bond_crosschecks(self):
+        import itertools
+        import random
+        for n in range(3, 9):
+            supports = list(itertools.combinations(range(n), 2))
+            supports += list(itertools.combinations(range(n), 3))
+            for seed in range(4):
+                rng = random.Random(10000 * n + seed)
+                chosen = rng.sample(supports, min(12, len(supports)))
+                gates = [(support, rng.uniform(-3.0, 3.0)) for support in chosen]
+                rng.shuffle(gates)
+                with self.subTest(n=n, seed=seed):
+                    metrics = compare_to_exact(n, gates, chi=1 << (n // 2))
+                    self.assertGreaterEqual(metrics["state_fidelity"], 1.0 - 1e-10)
+                    self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
+                    self.assertAlmostEqual(metrics["norm_before_normalization"], 1.0, places=10)
+
+    def test_truncation_diagnostics_are_finite_and_bounded_per_step(self):
+        _, metrics = mps_statevector(
+            8, [((0, 3, 7), 0.43), ((1, 5), -0.27)], chi=2,
+            return_metrics=True,
+        )
+        self.assertGreater(metrics["truncation_count"], 0)
+        self.assertGreaterEqual(metrics["raw_discarded_squared_weight_sum"], 0.0)
+        self.assertGreaterEqual(metrics["relative_discarded_weight_sum"], 0.0)
+        self.assertGreaterEqual(metrics["max_relative_discarded_weight"], 0.0)
+        self.assertLessEqual(metrics["max_relative_discarded_weight"], 1.0 + 1e-12)
+        self.assertTrue(np.isfinite(metrics["norm_before_normalization"]))
+        self.assertTrue(np.isfinite(metrics["pre_normalization_norm_deviation"]))
+
 
 if __name__ == "__main__":
     unittest.main()
