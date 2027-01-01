@@ -1,12 +1,11 @@
-import importlib.util
 import json
+import sys
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("estimators", ROOT / "estimators.py")
-estimators = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(estimators)
+sys.path.insert(0, str(ROOT))
+import estimators
 
 
 class ExactEstimatorTests(unittest.TestCase):
