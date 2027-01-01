@@ -12,7 +12,7 @@ def base():
        "anticoncentration":{"status":"measured","definition_id":"ac-v1","value":2.0,"raw_observations":[2.0]},
        "chi_gate":{"status":"measured","value":4096,"raw_observations":[4096]},
        "resource_ledger":{"attempts":[{"attempt_id":"a1","status":"completed","wall_time_s":1,
-           "peak_memory_bytes":1024,"retained_samples":100,"raw_output_sha256":"a"*64}]},
+           "peak_memory_bytes":1024,"retained_samples":100,"raw_output_sha256":"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","raw_output_utf8":"a"}]},
        "treewidth_certificate":{"connected_sets":[[0,1],[1,2]],"weights":[1,1]}}
     c["contract_sha256"]=v.contract_digest(c)
     return c
@@ -45,7 +45,7 @@ class IndependentHardContractTests(unittest.TestCase):
     def test_build1_family_rejected(self):
         c=base(); c["family"]="iqp_quadratic"; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="schema_family")["status"],"FAIL")
-    def test_unmeasured_a_metric_abstains(self):
+    def test_claimed_measured_scalars_still_abstain_without_frozen_estimators(self):\n        c=base(); c["contract_sha256"]=v.contract_digest(c)\n        statuses={x["name"]:x["status"] for x in v.verify(c)["checks"]}\n        self.assertEqual(statuses["a_metric"],"ABSTAIN")\n        self.assertEqual(statuses["anticoncentration"],"ABSTAIN")\n        self.assertEqual(statuses["chi4096"],"ABSTAIN")\n    def test_unmeasured_a_metric_abstains(self):
         c=base(); c["a_metric"]["status"]="inferred"; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="a_metric")["status"],"ABSTAIN")
 
