@@ -2,7 +2,7 @@
   "schema": "heavenzfire.iqp.definition-audit-receipt.v1",
   "version": "1.0.0",
   "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
-  "source_main_head": "a9728e4f28ce0a420daa5ca76904caeab826f421",
+  "source_main_head": "2bddb4b3b5546426b6a424bbd5367ebd0c9dd258",
   "audit_branch": "audit/iqp-a-delta-definition-boundary-20270101",
   "frozen_build1_spec": {
     "commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
@@ -147,5 +147,10 @@
     "corrected_definition": "For N retained IID samples, K = sum_x C(N_x,2) is the total number of unordered equal-output sample pairs. A2_hat = 2^n * 2K / (N*(N-1)).",
     "correction_included_in_this_audit_branch": true,
     "frozen_build1_spec_modified": false
-  }
+  },
+  "audit_branch_base": "a9728e4f28ce0a420daa5ca76904caeab826f421",
+  "main_contract_update_commit": "2bddb4b3b5546426b6a424bbd5367ebd0c9dd258",
+  "main_contract_update_scope": [
+    "research-engine/iqp-anticoncentration-v1/contract.json"
+  ]
 }
