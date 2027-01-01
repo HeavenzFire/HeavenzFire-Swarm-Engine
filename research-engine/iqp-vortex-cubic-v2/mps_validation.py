@@ -139,6 +139,7 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
             tensors, order, support, chi
         )
         swaps += count
+        truncation_count += count  # every adjacent SWAP performs one SVD truncation
         raw_discarded_sum += raw
         relative_discarded_sum += relative
         max_relative_discarded = max(max_relative_discarded, max_rel)
