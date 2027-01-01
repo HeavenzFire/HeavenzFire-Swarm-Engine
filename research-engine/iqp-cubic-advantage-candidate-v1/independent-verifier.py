@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse,hashlib,itertools,json,math,unicodedata
 from pathlib import Path
-VERSION="hf-iqp-cubic-candidate-independent-verifier/1.0.1"
+VERSION="hf-iqp-cubic-candidate-independent-verifier/1.0.1"\nGENERATOR_VERSION="hf-iqp-cubic-candidate-generator/1.0.1"
 SEED="HEAVENZFIRE-IQP-CUBIC-ADVANTAGE-CANDIDATE-V1-20270101"; DOMAIN="HF-IQPCV1"
 CORE=tuple(range(26)); SIZES=(30,40,50); DENSITIES=(2500,3000,3500)
 
@@ -52,7 +52,7 @@ def verify(c):
     if not isinstance(c,dict): raise ValueError("circuit must be an object")
     if c.get("schema")!="heavenzfire.iqp-cubic-advantage-candidate/1" or c.get("family")!="iqp_cubic":
         raise ValueError("schema/family mismatch")
-    if c.get("version")!="iqp-cubic-advantage-candidate-v1" or c.get("generator_version")!=VERSION.replace("independent-","generator-"):
+    if c.get("version")!="iqp-cubic-advantage-candidate-v1" or c.get("generator_version")!=GENERATOR_VERSION:
         raise ValueError("contract/generator version mismatch")
     n=c.get("n");bp=c.get("density_target_basis_points")
     if isinstance(n,bool) or n not in SIZES or isinstance(bp,bool) or bp not in DENSITIES:
