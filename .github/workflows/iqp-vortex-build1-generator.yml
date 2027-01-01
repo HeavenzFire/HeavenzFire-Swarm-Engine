@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "feat/iqp-vortex-build1-generator-*"
+      - "audit/iqp-vortex-verifier-independent-suite-20270101-r5"
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/**"
       - ".github/workflows/iqp-vortex-build1-generator.yml"
