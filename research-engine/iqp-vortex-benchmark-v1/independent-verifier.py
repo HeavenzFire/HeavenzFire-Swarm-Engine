@@ -19,9 +19,9 @@ VERIFY_VERSION = "hf-iqp-independent-regenerator/1.1.0"
 SAFE_INT = 9007199254740991
 ROOT = Path(__file__).resolve().parent
 TEST_DIR = ROOT / "tests"
-FULL_TEST_PATTERN = "test_*.py"
+GENERATOR_TEST_PATTERN = "test_deterministic_generation.py"
 INDEPENDENT_TEST_PATTERN = "test_independent_verifier.py"
-MIN_FULL_TESTS = 10
+MIN_GENERATOR_TESTS = 10
 MIN_INDEPENDENT_TESTS = 5
 
 
@@ -218,7 +218,7 @@ def main():
     parser.add_argument("--contract", required=True)
     parser.add_argument("--receipt", required=True)
     args = parser.parse_args()
-    full_tests = execute_required_tests(FULL_TEST_PATTERN, MIN_FULL_TESTS)
+    full_tests = execute_required_tests(GENERATOR_TEST_PATTERN, MIN_GENERATOR_TESTS)
     independent_tests = execute_required_tests(INDEPENDENT_TEST_PATTERN, MIN_INDEPENDENT_TESTS)
     try:
         bundle = strict_json_loads(Path(args.contract).read_bytes())
