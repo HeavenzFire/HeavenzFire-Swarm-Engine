@@ -17,7 +17,7 @@ The n=20 sampler draws 1,024 fixed-width bitstrings from the exact distribution 
 
 The independent direct-definition tests compare the transform implementation against a separate O(4^n) amplitude sum for n=4 and n=6, test normalization through n=10, verify the zero-phase identity distribution, and assert that n=30 is rejected before state allocation. The n=20 CI job executes the full statevector and sample receipt.
 
-The independent verifier rejects duplicate JSON keys, UTF-8 BOMs, non-finite constants and all floating-point JSON values. It independently regenerates all nine vortex circuits and all 27 topology-control circuits, and records test exit status/count/output digest.
+The independent verifier rejects duplicate JSON keys, UTF-8 BOMs, non-finite constants and all floating-point JSON values. It independently regenerates all nine vortex circuits and all 27 topology-control circuits. It runs three required test suites itself: the complete suite, the explicitly named generator/contract regression suite, and a verifier-only suite that imports no generator code. Each run records its actual exit code, test count, command and output digest; missing suites or insufficient discovered tests cannot authorize PASS. PASS requires all three suites and every circuit comparison to pass.
 
 Control arms are vortex topology, digest-ranked uniform topology, and the distance-1-then-2 circulant structured graph. Each has its own full contract and SHA-256 identity, with degree sequence/histogram, connected components and deterministic min-fill treewidth upper bound.
 
