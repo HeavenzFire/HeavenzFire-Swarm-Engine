@@ -7,66 +7,57 @@
     "family": "iqp_quadratic"
   },
   "build1_generator": {
-    "status": "ABSTAIN",
-    "receipt_path": "evidence/build1-generator-verification-receipt.json",
-    "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "independent_verification": false,
+    "status": "PASS",
+    "receipt_path": "research-engine/iqp-vortex-benchmark-v1/evidence/build1-generator-subreceipt.json",
+    "receipt_sha256": "4aac4c9d37e265cf2381d141ec9dbb28b9556a77b760e2bf0450ca27bd92313e",
+    "independent_verification": true,
     "github_run_id": 53102180805,
     "github_artifact_id": 18385749229,
-    "artifact_archive_path": "evidence/iqp-vortex-build1-controls-receipt-18385749229.zip",
-    "artifact_archive_sha256": "0818c9a2fb3ff982c334ed46fc18eb30e7aa5f7e3ad363d244d5290a8d368898",
+    "artifact_digest_verified": true,
     "provenance": [
-      {
-        "run_id": 53101361391,
-        "head_sha": "4a44b3501f3b5193ed83d4906c5ff920cae98af9",
-        "conclusion": "success",
-        "artifact_id": 18386261740,
-        "artifact_digest": "sha256:1563d6b1bccfe059af19d855081c02f9f4e7e0bd4c35b51f1e65de6cb2140abb",
-        "metadata_verified": true
-      },
-      {
-        "run_id": 53101930812,
-        "head_sha": "2f6150c4f7220755992c70938a0214fc39994c76",
-        "conclusion": "success",
-        "artifact_id": 18386965528,
-        "artifact_digest": "sha256:e365d4b01ae3cd9133441600494ec86dc15f69ec01177004272399c54ff2db2d",
-        "metadata_verified": true
-      },
-      {
-        "run_id": 53102159432,
-        "head_sha": "4891975363a583e13bed2083b078f97098262e21",
-        "conclusion": "success",
-        "artifact_id": 18385808935,
-        "artifact_digest": "sha256:2ad1cff4debe86fd23b24e79c37603675a11d02518e6d0aebc4f053197aa2e5c",
-        "metadata_verified": true
-      },
       {
         "run_id": 53102180805,
         "head_sha": "d8d509aa43225d29d27b72ff7c6e6f4f12bf4316",
         "conclusion": "success",
         "artifact_id": 18385749229,
         "artifact_digest": "sha256:0818c9a2fb3ff982c334ed46fc18eb30e7aa5f7e3ad363d244d5290a8d368898",
-        "metadata_verified": true
-      },
-      {
-        "run_id": 53102143935,
-        "head_sha": "5d5d7e3c9c0b53c436b0782aea9c6a799c289e9e",
-        "conclusion": "success",
-        "artifact_id": 18385384456,
-        "artifact_digest": "sha256:a4601bb9c7e725380bf5dc8a84b96fa7d4f9f87c6c1fcc6e3f1746107b973ca0",
-        "metadata_verified": true
+        "metadata_verified": true,
+        "artifact_digest_verified": true
       }
     ]
   },
   "sampler": {
-    "requirements_file": "research-engine/iqp-vortex-benchmark-v1/sampler/requirements.txt",
-    "requirements_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "requirements_verified": false,
+    "requirements_file": "research-engine/iqp-vortex-benchmark-v1/requirements.txt",
+    "requirements_sha256": "3c884f91e9945c75fabe289579dd75d34765c114fbe14959f606b8418d9e39ca",
+    "requirements_verified": true,
+    "source_branch": "feat/iqp-vortex-exact-sampler-n20-v2-phase-audit-20270101",
+    "source_commit": "70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
+    "source_parent": "b4edd317a4a7921d65059cffa5fa1b040e6dd00f",
+    "github_run_id": 53103419515,
+    "github_artifact_id": 18386709487,
+    "artifact_digest": "sha256:39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa",
+    "artifact_digest_verified": true,
     "n20": {
-      "status": "NOT RUN",
-      "receipt_path": "evidence/not-present.json",
-      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-      "independent_verification": false
+      "status": "PASS",
+      "receipt_path": "research-engine/iqp-vortex-benchmark-v1/evidence/sampler-n20-subreceipt.json",
+      "receipt_sha256": "c74e1d0244d8b861f75e44e72dd89ac9280a8c1041ca048e9728a8cee11ec541",
+      "independent_verification": true,
+      "raw_samples_artifact_member": "exact-sampler-receipt.json:samples",
+      "raw_samples_sha256": "b43b416416bea0767840fcc806aee6f7be31833ef77e94cf8b962dedfc226b7a",
+      "artifact_digest_verified": true,
+      "github_run_id": 53103419515,
+      "github_artifact_id": 18386709487,
+      "provenance": [
+        {
+          "run_id": 53103419515,
+          "head_sha": "70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
+          "conclusion": "success",
+          "artifact_id": 18386709487,
+          "artifact_digest": "sha256:39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa",
+          "metadata_verified": true,
+          "artifact_digest_verified": true
+        }
+      ]
     }
   },
   "arms": {
@@ -108,8 +99,8 @@
     },
     "stabilizer": {
       "status": "NOT_APPLICABLE",
-      "predicate_id": "clifford-family-membership",
-      "predicate_proven": false
+      "predicate_id": "exact-clifford-only/nonclifford-phase-k",
+      "predicate_proven": true
     }
   },
   "resource_ledger": {
