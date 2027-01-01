@@ -108,7 +108,7 @@ def _resource_snapshot(started, cpu_started):
     }
 
 
-def run_mps_arm(contract, chi, ordering, seed, sample_count):
+def run_mps_arm(contract, chi, ordering, seed, sample_count):  # bounded dense-output MPS arm
     if not isinstance(contract, dict) or contract.get("family") != "iqp_quadratic":
         raise ValueError("MPS attacker requires a Build-1 quadratic contract")
     n = contract.get("n")
