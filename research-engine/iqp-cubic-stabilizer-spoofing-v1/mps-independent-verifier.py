@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Independent structural and raw-output verifier for MPS chi-sweep receipts."""
 from __future__ import annotations
-import argparse, hashlib, json, math, os
+import argparse, hashlib, json, math, os, sys
 from pathlib import Path
 CHIS=(16,32,64,128,256,512,1024,2048,4096)
 SIZES=(30,40,50);DENSITY_BP=2500
-FLOP_CAP=5_000_000_000_000;TOTAL_FLOP_CAP=1_200_000_000_000;MEMORY_CAP=32*1024**3
+FLOP_CAP=5_000_000_000_000;TOTAL_FLOP_CAP=1_200_000_000_000;MEMORY_CAP=32*1024**3;SWEEP_WALL_CAP=3300
 SAMPLE_DOMAIN="HF-IQP-MPS-CHI-SWEEP-V1"
 
 def canonical_bytes(v):
@@ -27,7 +27,7 @@ def verify(receipt,bundle,sample_dir):
     if receipt.get("schema")!="heavenzfire.iqp-cubic-mps-sweep/1":raise ValueError("MPS schema mismatch")
     if receipt.get("engine")!="numpy-complex128-routed-two-site-SVD/1":raise ValueError("MPS engine identifier mismatch")
     if receipt.get("chi_values")!=list(CHIS):raise ValueError("chi sweep incomplete or reordered")
-    if receipt.get("resource_caps")!={"wall_seconds":3600,"host_ram_bytes":MEMORY_CAP,"flop_preflight_cap":FLOP_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP}:
+    if receipt.get("resource_caps")!={"wall_seconds":3600,"sweep_wall_seconds":SWEEP_WALL_CAP,"host_ram_bytes":MEMORY_CAP,"flop_preflight_cap":FLOP_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP}:
         raise ValueError("MPS resource caps mutated")
     if receipt.get("sample_count")!=10000:raise ValueError("MPS sample count mismatch")
     circuits={(c["n"],c["density_target_basis_points"]):c for c in bundle.get("circuits",[])}
@@ -54,6 +54,10 @@ def verify(receipt,bundle,sample_dir):
                 elif reason=="deterministic preflight exceeds remaining sweep compute budget":
                     if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops<=TOTAL_FLOP_CAP:
                         raise ValueError("MPS total-budget abstention is not justified")
+                elif reason=="sweep-wide wall budget exhausted":
+                    if a.get("estimated_svd_flops")!=flops:raise ValueError("MPS wall-budget estimate mismatch")
+                elif reason in ("numerical execution failed: RuntimeError","numerical execution failed: FloatingPointError","numerical execution failed: ValueError"):
+                    if flops>FLOP_CAP or mem>MEMORY_CAP//4:raise ValueError("numerical failure recorded for ineligible attempt")
                 else:raise ValueError("MPS abstention reason mismatch")
                 abstained+=1;continue
             if a.get("status")!="EXECUTED":raise ValueError("unknown MPS attempt status")
@@ -75,16 +79,17 @@ def verify(receipt,bundle,sample_dir):
             if not isinstance(rss,int) or isinstance(rss,bool) or not 0<rss<=MEMORY_CAP:raise ValueError("MPS process RSS outside cap")
             seed=hashlib.sha256((SAMPLE_DOMAIN+"|"+c["circuit_sha256"]+"|"+str(chi)).encode()).hexdigest()
             if a.get("sample_seed_sha256")!=seed:raise ValueError("MPS deterministic sample seed mismatch")
-            name=f"mps-n{n}-chi{chi}.samples.txt"
+            name=f"mps-n{n}-circuit{c['circuit_sha256'][:16]}-chi{chi}.samples.txt"
             if a.get("sample_file")!=name:raise ValueError("MPS sample file name mismatch")
-            raw=(Path(sample_dir)/name).read_bytes()
+            try:raw=(Path(sample_dir)/name).read_bytes()
+            except OSError as exc:raise ValueError(f"MPS sample file unavailable: {name}") from exc
             if hashlib.sha256(raw).hexdigest()!=a.get("samples_sha256"):raise ValueError("MPS sample output digest mismatch")
             lines=raw.decode("ascii").splitlines()
             if len(lines)!=10000 or any(len(x)!=n or set(x)-{"0","1"} for x in lines):
                 raise ValueError("MPS raw sample format/count mismatch")
             row_executed+=1;executed+=1
-        if row.get("status")!=("PASS" if row_executed else "ABSTAIN"):
-            raise ValueError("MPS row status contradicts attempt ledger")
+        if row_executed<1:raise ValueError(f"requested MPS size n={n} has no executed chi attempt")
+        if row.get("status")!="PASS":raise ValueError("MPS row status contradicts attempt ledger")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("MPS receipt promoted benchmark verdict")
     if receipt.get("xeb_tvd",{}).get("status")!="UNAVAILABLE":raise ValueError("XEB/TVD promoted without exact probabilities")
     if receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}):
@@ -97,6 +102,11 @@ def verify(receipt,bundle,sample_dir):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--receipt",required=True);p.add_argument("--contracts",required=True);p.add_argument("--samples",required=True)
-    a=p.parse_args();receipt=json.loads(Path(a.receipt).read_text());bundle=json.loads(Path(a.contracts).read_text())
-    print(json.dumps(verify(receipt,bundle,a.samples),sort_keys=True))
+    a=p.parse_args()
+    try:
+        receipt=json.loads(Path(a.receipt).read_text());bundle=json.loads(Path(a.contracts).read_text())
+        print(json.dumps(verify(receipt,bundle,a.samples),sort_keys=True))
+    except (OSError,json.JSONDecodeError,KeyError,TypeError,ValueError) as exc:
+        print(json.dumps({"status":"FAIL","error_type":type(exc).__name__,"error":str(exc)[:500]}),file=sys.stderr)
+        raise SystemExit(2)
 if __name__=="__main__":main()
