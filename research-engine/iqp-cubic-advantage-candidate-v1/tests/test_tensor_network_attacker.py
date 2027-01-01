@@ -53,6 +53,11 @@ class TensorNetworkAttackerTests(unittest.TestCase):
         self.assertEqual(result["treewidth_lower_bound"], 25)
         self.assertEqual(result["treewidth_exact"], 29)
 
+    def test_non_integer_n_fails_closed(self):
+        result = tn.validate_instance({"schema": tn.SCHEMA, "n": "30", "triples": []})
+        self.assertFalse(result["valid"])
+        self.assertIn("n must be one of 30, 40, 50", result["errors"])
+
     def test_duplicate_cubic_terms_fail(self):
         instance = {"schema": tn.SCHEMA, "n": 30, "triples": [[0, 1, 2], [0, 1, 2]]}
         result = tn.validate_instance(instance)
