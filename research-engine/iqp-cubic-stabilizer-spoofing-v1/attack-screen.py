@@ -40,6 +40,19 @@ def canonical_bytes(value):
 def digest(value):
     return hashlib.sha256(canonical_bytes(value)).hexdigest()
 
+def summarize_mps_attempts(row):
+    fields=("samples","sample_bits","samples_sha256","sample_seed_sha256","max_bond_dimension",
+        "two_site_svd_count","estimated_svd_flops","estimated_workspace_bytes","process_peak_rss_bytes","sample_file")
+    result=[]
+    for attempt in row.get("attempts",[]):
+        item={"chi":attempt["chi"],"status":attempt["status"]}
+        if attempt["status"]=="EXECUTED":
+            item.update({k:attempt[k] for k in fields if k in attempt})
+        else:
+            item.update({k:attempt[k] for k in ("reason","estimated_svd_flops","estimated_workspace_bytes") if k in attempt})
+        result.append(item)
+    return result
+
 def stabilizer_predicate(circuit):
     """For theta=2*pi*k/9, exp(i theta P) is Clifford only for k=0 mod 9."""
     phases = [term["phase_k"] for term in circuit["cubic_terms"]]
@@ -72,7 +85,7 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
                 "chi_max": CHI_MAX, "implementation_present": True,
                 "sweep_receipt_sha256": mps_receipt["receipt_sha256"],
                 "reference_comparison": mps_row["reference_comparison"],
-                "reference_reason": mps_row["reference_reason"], "attempts": mps_row["attempts"],
+                "reference_reason": mps_row["reference_reason"], "attempts": summarize_mps_attempts(mps_row),
             } if mps_row else {
                 "status": "NOT RUN", "algorithm": "matrix-product-state truncation/sampling",
                 "chi_max": CHI_MAX, "implementation_present": True,
