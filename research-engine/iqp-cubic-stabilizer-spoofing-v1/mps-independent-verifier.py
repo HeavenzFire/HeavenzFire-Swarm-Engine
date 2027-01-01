@@ -5,7 +5,7 @@ import argparse, hashlib, json, math, os
 from pathlib import Path
 CHIS=(16,32,64,128,256,512,1024,2048,4096)
 SIZES=(30,40,50);DENSITY_BP=2500
-FLOP_CAP=5_000_000_000_000;MEMORY_CAP=32*1024**3
+FLOP_CAP=5_000_000_000_000;TOTAL_FLOP_CAP=2_500_000_000_000;MEMORY_CAP=32*1024**3
 SAMPLE_DOMAIN="HF-IQP-MPS-CHI-SWEEP-V1"
 
 def canonical_bytes(v):
@@ -27,15 +27,15 @@ def verify(receipt,bundle,sample_dir):
     if receipt.get("schema")!="heavenzfire.iqp-cubic-mps-sweep/1":raise ValueError("MPS schema mismatch")
     if receipt.get("engine")!="numpy-complex128-routed-two-site-SVD/1":raise ValueError("MPS engine identifier mismatch")
     if receipt.get("chi_values")!=list(CHIS):raise ValueError("chi sweep incomplete or reordered")
-    if receipt.get("resource_caps")!={"wall_seconds":3600,"host_ram_bytes":MEMORY_CAP,"flop_preflight_cap":FLOP_CAP}:
+    if receipt.get("resource_caps")!={"wall_seconds":3600,"host_ram_bytes":MEMORY_CAP,"flop_preflight_cap":FLOP_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP}:
         raise ValueError("MPS resource caps mutated")
     if receipt.get("sample_count")!=10000:raise ValueError("MPS sample count mismatch")
     circuits={(c["n"],c["density_target_basis_points"]):c for c in bundle.get("circuits",[])}
     rows=receipt.get("circuits",[]);expected={(n,DENSITY_BP) for n in SIZES}
     if {(r.get("n"),r.get("density_target_basis_points")) for r in rows}!=expected or len(rows)!=3:
         raise ValueError("MPS candidate size matrix incomplete")
-    executed=abstained=0
-    for row in rows:
+    executed=abstained=total_flops_used=0
+    for row in sorted(rows,key=lambda r:r['n']):
         key=(row["n"],row["density_target_basis_points"]);c=circuits.get(key)
         if c is None or row.get("circuit_sha256")!=c.get("circuit_sha256"):
             raise ValueError("MPS circuit hash does not match hard-contract candidate")
@@ -48,11 +48,20 @@ def verify(receipt,bundle,sample_dir):
             if a.get("status")=="ABSTAIN":
                 if a.get("reason")!="deterministic preflight exceeds declared compute/memory budget":
                     raise ValueError("MPS abstention reason mismatch")
-                if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem or (flops<=FLOP_CAP and mem<=MEMORY_CAP//4):
-                    raise ValueError("MPS preflight abstention is not justified")
+                if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem:
+                    raise ValueError("MPS preflight estimate mismatch")
+                reason=a.get("reason")
+                if reason=="deterministic preflight exceeds declared compute/memory budget":
+                    if flops<=FLOP_CAP and mem<=MEMORY_CAP//4:raise ValueError("MPS per-attempt abstention is not justified")
+                elif reason=="deterministic preflight exceeds remaining sweep compute budget":
+                    if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops<=TOTAL_FLOP_CAP:
+                        raise ValueError("MPS total-budget abstention is not justified")
+                else:raise ValueError("MPS abstention reason mismatch")
                 abstained+=1;continue
             if a.get("status")!="EXECUTED":raise ValueError("unknown MPS attempt status")
-            if flops>FLOP_CAP or mem>MEMORY_CAP//4:raise ValueError("MPS execution exceeded deterministic preflight")
+            if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops>TOTAL_FLOP_CAP:
+                raise ValueError("MPS execution exceeded deterministic preflight")
+            total_flops_used+=flops
             if a.get("samples")!=10000 or a.get("sample_bits")!=n:raise ValueError("MPS raw sample dimensions mismatch")
             if not 1<=a.get("max_bond_dimension",0)<=chi:raise ValueError("MPS bond dimension exceeds chi")
             if a.get("two_site_svd_count")!=gates:raise ValueError("MPS two-site gate count mismatch")
