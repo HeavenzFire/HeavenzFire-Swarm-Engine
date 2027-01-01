@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-MODULE = Path(__file__).with_name("noise-hardware-budget-gate.py")
+MODULE = Path(__file__).resolve().parents[1] / "noise-hardware-budget-gate.py"
 SPEC = importlib.util.spec_from_file_location("budget_gate", MODULE)
 gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gate)
