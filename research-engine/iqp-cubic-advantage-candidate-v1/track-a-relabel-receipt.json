@@ -1,0 +1,14 @@
+{
+  "track": "A",
+  "mode": "relabel_only_no_regeneration",
+  "branch": "feat/iqp-track-a-relabel-treewidth-20270101",
+  "base": "main",
+  "pr16": {"head": "a2a44fb", "touch": false, "zazo_lane": "verify_only", "status": "not_green_3_of_7"},
+  "entries": [
+    {"n": 30, "exact_treewidth": 29, "treewidth_label": "treewidth=29 (n-1)"},
+    {"n": 40, "exact_treewidth": 39, "treewidth_label": "treewidth=39 (n-1)"},
+    {"n": 50, "exact_treewidth": 49, "treewidth_label": "treewidth=49 (n-1)"}
+  ],
+  "source": "research-engine/iqp-cubic-advantage-candidate-v1/cubic-generator.py SIZES=(30,40,50), exact_treewidth=n-1",
+  "merge_gate": "green exact head plus Zach authorization; PR16 not merged"
+}
