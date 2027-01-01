@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -49,6 +50,15 @@ class GateByGateMPSTests(unittest.TestCase):
         state = mps_statevector(8, self.fixture_gates(8), chi=2)
         self.assertTrue(np.all(np.isfinite(state)))
         self.assertAlmostEqual(float(np.linalg.norm(state)), 1.0, places=12)
+
+    def test_scipy_svd_fallback_is_recorded(self):
+        import mps_validation
+        gates = [((0, 3, 7), 0.43), ((1, 5), -0.27)]
+        with patch.object(mps_validation.np.linalg, "svd",
+                          side_effect=np.linalg.LinAlgError("forced test fallback")):
+            _, metrics = mps_statevector(8, gates, chi=8, return_metrics=True)
+        self.assertGreater(metrics["svd_fallback_count"], 0)
+        self.assertEqual(metrics["svd_backend"], "scipy_gesvd_fallback")
 
     def test_invalid_order_is_rejected(self):
         with self.assertRaises(ValueError):
