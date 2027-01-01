@@ -122,5 +122,32 @@ class IntegrationReceiptTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("raw samples" in x for x in blockers))
 
+    def test_physical_ledger_template_is_not_run(self):
+        root = Path(__file__).resolve().parents[1]
+        ledger = json.loads((root / "physical-resource-ledger.template.json").read_text(encoding="utf-8"))
+        self.assertEqual(ledger["schema"], "heavenzfire.iqp.physical-resource-ledger.v1")
+        self.assertEqual(ledger["status"], "NOT RUN")
+        self.assertIs(ledger["budget_transfer"], False)
+        self.assertTrue(all(arm["status"] == "NOT RUN" and arm["attempts"] == [] for arm in ledger["arms"]))
+
+    def test_physical_preregistration_forbids_unapproved_execution(self):
+        root = Path(__file__).resolve().parents[1]
+        prereg = json.loads((root / "physical-preregistration.template.json").read_text(encoding="utf-8"))
+        execution = prereg["execution"]
+        self.assertEqual(prereg["status"], "DRAFT_NOT_PREREGISTERED")
+        self.assertIs(execution["provider_signup_authorized"], False)
+        self.assertIs(execution["job_submission_authorized"], False)
+        self.assertIs(execution["spend_authorized"], False)
+        self.assertIs(execution["publication_authorized"], False)
+        self.assertIs(execution["incident_757b2b9_touched"], False)
+
+    def test_physical_protocol_keeps_n20_as_calibration_only(self):
+        root = Path(__file__).resolve().parents[1]
+        protocol = (root / "PHYSICAL-IQP-DEVICE-PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("n=20 is a calibration/correctness control", protocol)
+        self.assertIn("n={20,30,40,50}", protocol)
+        self.assertIn("ABSTAIN", protocol)
+        self.assertIn("NOT RUN", protocol)
+
 if __name__ == "__main__":
     unittest.main()
