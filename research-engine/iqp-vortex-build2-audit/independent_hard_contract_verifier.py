@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent Build-2 hard-contract verifier. Stdlib only; no sampler imports."""
 from __future__ import annotations
-import hashlib, itertools, json, math, unicodedata
+import hashlib, json, math, unicodedata
 from pathlib import Path
 
 VERSION = "hf-iqp-cubic-independent-verifier/0.1.0"
