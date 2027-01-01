@@ -156,6 +156,30 @@ class DefinitionAndReceiptTests(unittest.TestCase):
         self.assertTrue(any("a_{1/10}" in x for x in result["blockers"]))
         self.assertTrue(any("delta=0.15" in x for x in result["blockers"]))
 
+    def test_receipt_rejects_nonfinite_metrics_and_malformed_hashes(self):
+        result = estimators.evaluate_receipt({
+            "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
+            "n": 30,
+            "graph": {"treewidth_lower_bound": 25, "cubic_density": float("nan"), "nested_cubic": False},
+            "metrics": {
+                "anticoncentration": {"measured": True, "value": float("nan"), "sample_count": 100},
+                "iid_provenance_sha256": "not-a-hash"
+            },
+            "mps_screening": {
+                "measured": True, "chi_max": 4096, "receipt_sha256": "bad",
+                "budget_equivalence_verified": True, "complete_sweep": True,
+                "target_quality_definition_sha256": "bad", "reached_target_quality": False
+            },
+            "independent_verifier_sha256": "bad"
+        })
+        self.assertEqual(result["verdict"], "ABSTAIN")
+        self.assertTrue(any("density" in x for x in result["blockers"]))
+        self.assertTrue(any("numeric result" in x for x in result["blockers"]))
+        self.assertTrue(any("IID sample-provenance" in x for x in result["blockers"]))
+        self.assertTrue(any("screening ceiling" in x for x in result["blockers"]))
+        self.assertTrue(any("target-quality definition" in x for x in result["blockers"]))
+        self.assertTrue(any("verifier identity" in x for x in result["blockers"]))
+
     def test_mps_at_or_below_chi4096_reaching_xeb_gate_fails_screen(self):
         result = estimators.evaluate_receipt({
             "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
