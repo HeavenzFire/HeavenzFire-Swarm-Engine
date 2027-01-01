@@ -180,7 +180,7 @@ class DefinitionAndReceiptTests(unittest.TestCase):
         self.assertTrue(any("target-quality definition" in x for x in result["blockers"]))
         self.assertTrue(any("verifier identity" in x for x in result["blockers"]))
 
-    def test_mps_at_or_below_chi4096_reaching_xeb_gate_fails_screen(self):
+    def test_mps_at_or_below_chi4096_reaching_target_quality_fails_screen(self):
         result = estimators.evaluate_receipt({
             "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
             "n": 30,
