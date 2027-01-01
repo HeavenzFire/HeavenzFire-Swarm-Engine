@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heavenzfire.invalid/iqp-vortex/xeb-tvd-integration-inputs-1.schema.json",
+  "title": "IQP Vortex n=20 XEB/TVD integration input manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "protocol", "n", "contract_circuit_sha256", "replicate_count", "samples_per_replicate", "sources"],
+  "properties": {
+    "schema": {"const": "heavenzfire.iqp-xeb-tvd-integration-inputs/1"},
+    "protocol": {"const": "iqp-vortex-xeb-tvd-n20/1.0.0"},
+    "n": {"const": 20},
+    "contract_circuit_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "replicate_count": {"const": 20},
+    "samples_per_replicate": {"const": 50000},
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iqp_sampler", "uniform_attacker", "mps_attacker"],
+      "properties": {
+        "iqp_sampler": {"$ref": "#/$defs/source"},
+        "uniform_attacker": {"$ref": "#/$defs/source"},
+        "mps_attacker": {"$ref": "#/$defs/mpsSource"}
+      }
+    }
+  },
+  "$defs": {
+    "replicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed_u64", "receipt_file", "receipt_sha256", "sample_count", "samples_file", "samples_sha256"],
+      "properties": {
+        "seed_u64": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "receipt_file": {"type": "string", "minLength": 1},
+        "receipt_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "sample_count": {"const": 50000},
+        "samples_file": {"type": "string", "minLength": 1},
+        "samples_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "version", "aggregate_samples_file", "aggregate_samples_sha256", "replicates"],
+      "properties": {
+        "algorithm": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "aggregate_samples_file": {"type": "string", "minLength": 1},
+        "aggregate_samples_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "replicates": {"type": "array", "minItems": 20, "maxItems": 20, "items": {"$ref": "#/$defs/replicate"}}
+      }
+    },
+    "mpsSource": {
+      "allOf": [
+        {"$ref": "#/$defs/source"},
+        {
+          "type": "object",
+          "required": ["bond_dimension", "truncation"],
+          "properties": {
+            "bond_dimension": {"const": 64},
+            "truncation": {"const": "left-to-right sequential Schmidt SVD; retain top 64; renormalize after each cut"}
+          }
+        }
+      ]
+    }
+  }
+}
