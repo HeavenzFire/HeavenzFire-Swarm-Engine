@@ -1,9 +1,11 @@
-"""Cubic-v2 MPS reference using adjacent SWAP routing. Isolated from Build 1."""
+"""Spin-variable cubic IQP MPS reference using adjacent SWAP routing."""
 from __future__ import annotations
+from itertools import product
 from typing import Iterable, Sequence
 import numpy as np
 
 Gate = tuple[tuple[int, ...], float]
+
 
 def _svd(matrix: np.ndarray):
     try:
@@ -12,15 +14,19 @@ def _svd(matrix: np.ndarray):
         from scipy.linalg import svd
         return svd(matrix, full_matrices=False, lapack_driver="gesvd")
 
+
 def _validate(n: int, gates: Iterable[Gate], chi: int) -> list[Gate]:
-    if n < 1 or chi < 1:
-        raise ValueError("n and chi must be positive")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError("n must be a positive integer")
+    if isinstance(chi, bool) or not isinstance(chi, int) or chi < 1:
+        raise ValueError("chi must be a positive integer")
     out = []
     for support, theta in gates:
         support = tuple(support)
-        if not support or len(set(support)) != len(support):
-            raise ValueError("support must be nonempty and unique")
-        if any(not isinstance(q, int) or q < 0 or q >= n for q in support):
+        if not support or len(support) > 3 or len(set(support)) != len(support):
+            raise ValueError("support must contain one to three unique qubits")
+        if any(isinstance(q, bool) or not isinstance(q, int) or q < 0 or q >= n
+               for q in support):
             raise ValueError("support index out of range")
         theta = float(theta)
         if not np.isfinite(theta):
@@ -28,14 +34,19 @@ def _validate(n: int, gates: Iterable[Gate], chi: int) -> list[Gate]:
         out.append((support, theta))
     return out
 
+
 def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
+    """Evaluate H^n diag(exp(i sum theta_S prod_{q in S} Z_q)) H^n |0>."""
     gates = _validate(n, gates, 1)
     size = 1 << n
     basis = np.arange(size, dtype=np.uint64)
     phase = np.zeros(size, dtype=np.float64)
     for support, theta in gates:
-        mask = sum(1 << (n - 1 - q) for q in support)
-        phase += theta * ((basis & mask) == mask)
+        spin_product = np.ones(size, dtype=np.int8)
+        for q in support:
+            bit = (basis >> (n - 1 - q)) & 1
+            spin_product *= (1 - 2 * bit).astype(np.int8)
+        phase += theta * spin_product
     y = np.exp(1j * phase).astype(np.complex128)
     width = 1
     while width < size:
@@ -45,6 +56,7 @@ def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
         y = view.reshape(-1)
         width *= 2
     return y / size
+
 
 def _split_pair(block: np.ndarray, chi: int):
     dl, _, _, dr = block.shape
@@ -60,6 +72,7 @@ def _split_pair(block: np.ndarray, chi: int):
     right = (s[:rank, None] * vh[:rank]).reshape(rank, 2, dr)
     return left, right, raw_loss, relative_loss
 
+
 def _swap(tensors, order, site, chi):
     block = np.tensordot(tensors[site], tensors[site + 1], axes=([-1], [0]))
     block = block.transpose(0, 2, 1, 3)
@@ -67,6 +80,7 @@ def _swap(tensors, order, site, chi):
     tensors[site], tensors[site + 1] = left, right
     order[site], order[site + 1] = order[site + 1], order[site]
     return raw_loss, relative_loss
+
 
 def _route(tensors, order, support, chi):
     selected = sorted(support, key=order.index)
@@ -87,14 +101,17 @@ def _route(tensors, order, support, chi):
             current -= 1
     return start, swaps, raw_loss, relative_loss, max_relative, max_bond
 
+
 def _apply_local(tensors, start, width, theta, chi):
     block = tensors[start]
     for site in range(start + 1, start + width):
         block = np.tensordot(block, tensors[site], axes=([-1], [0]))
     dl, dr = block.shape[0], block.shape[-1]
     shaped = block.reshape((dl,) + (2,) * width + (dr,))
-    phase = np.ones((2,) * width, dtype=np.complex128)
-    phase[(1,) * width] = np.exp(1j * theta)
+    phase = np.empty((2,) * width, dtype=np.complex128)
+    for bits in product((0, 1), repeat=width):
+        spin_product = -1.0 if sum(bits) % 2 else 1.0
+        phase[bits] = np.exp(1j * theta * spin_product)
     shaped *= phase.reshape((1,) + (2,) * width + (1,))
     remainder = np.ascontiguousarray(shaped).reshape(dl * 2, -1)
     if not np.isfinite(remainder).all():
@@ -123,6 +140,7 @@ def _apply_local(tensors, start, width, theta, chi):
     tensors[start:start + width] = replacement
     return raw_loss_sum, relative_loss_sum, max_relative_loss, truncation_count
 
+
 def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
                     logical_order: Sequence[int] | None = None,
                     return_metrics: bool = False):
@@ -139,7 +157,7 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
             tensors, order, support, chi
         )
         swaps += count
-        truncation_count += count  # every adjacent SWAP performs one SVD truncation
+        truncation_count += count
         raw_discarded_sum += raw
         relative_discarded_sum += relative
         max_relative_discarded = max(max_relative_discarded, max_rel)
@@ -175,6 +193,7 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
         "pre_normalization_norm_deviation": abs(norm_before_normalization - 1.0),
     }
     return (vector, metrics) if return_metrics else vector
+
 
 def compare_to_exact(n: int, gates: Iterable[Gate], chi: int,
                      logical_order: Sequence[int] | None = None):
