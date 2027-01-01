@@ -148,7 +148,7 @@ The machine-readable schema and empty NOT RUN ledger template accompany this doc
 ## 8. Current evidence boundary
 
 - Build 1 generator/verifier and exact n=20 sampler: separate PASS receipts already integrated on the current branch.
-- Independent n=20 MPS audit: current report records chi=64/128/256 with maximum observed bond dimension 16, zero discarded squared singular weight, state fidelity approximately 1 and full-distribution TVD approximately 2.67e-15. This makes n=20 a classical calibration target, not a hardness target.
+- Independent n=20 MPS audit: current report records chi=64/128/256 with maximum observed bond dimension 16, zero discarded squared singular weight, state fidelity approximately 1 and full-distribution TVD approximately 3.907364130561024e-15 (from the independently verified attacker run log). This makes n=20 a classical calibration target, not a hardness target.
 - The XEB/TVD evaluator and protocol are implemented on a separate branch, but its current source protocol says the 1,000,000-sample streams, 60-seed manifest and independent target-probability provenance are absent. A queued workflow is not execution.
 - No physical QPU job, hardware calibration capture, physical sample stream, hardware resource ledger, or device-vs-classical comparison is present.
 - Build 2 cubic chi-density remains separate and ABSTAIN.
