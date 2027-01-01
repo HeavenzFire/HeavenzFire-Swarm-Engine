@@ -4,6 +4,10 @@ import fs from 'node:fs';
 
 const workflow = fs.readFileSync('.github/workflows/gemini-independent-agents.yml', 'utf8');
 
+test('pull requests targeting main run the independent workflow verification job', () => {
+  assert.match(workflow, /pull_request:\s*\n\s+branches: \[main\]/);
+});
+
 test('workflow is dispatchable and runs safe branch-only CI', () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /hardbake\/swarm-engine-bootstrap-20261230/);
