@@ -134,7 +134,12 @@ def verify_receipt(receipt, bundle, mps_receipt=None):
             if s.get("status")!="UNAVAILABLE" or s.get("value") is not None:
                 raise ValueError(f"{score.upper()} promoted without evidence")
         ledger=row.get("resource_ledger",{})
-        if ledger.get("status")!="NOT RUN" or ledger.get("budget_transfer") is not False or ledger.get("attempts")!=[]:
+        if mps_row:
+            expected_ledger=[{"arm":"low_rank_mps","status":"MEASURED_SOFTWARE_RUNTIME_AND_RSS",
+                "sweep_receipt_sha256":(mps_receipt or {}).get("receipt_sha256")}]
+            if ledger.get("status")!="PARTIAL" or ledger.get("budget_transfer") is not False or ledger.get("attempts")!=expected_ledger:
+                raise ValueError("MPS software resource ledger binding mismatch")
+        elif ledger.get("status")!="NOT RUN" or ledger.get("budget_transfer") is not False or ledger.get("attempts")!=[]:
             raise ValueError("resource ledger falsely reports execution")
         caps=ledger.get("caps",{})
         if caps.get("wall_seconds")!=3600 or caps.get("host_ram_bytes")!=32*1024**3 or caps.get("samples_retained")!=10000 or caps.get("max_attempts")!=3 or caps.get("mps_chi_max")!=4096:
