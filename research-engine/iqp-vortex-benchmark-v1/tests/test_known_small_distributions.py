@@ -34,6 +34,12 @@ class KnownSmallDistributionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             circuit.exact_probabilities(contract)
 
+    def test_missing_two_body_term_is_rejected(self):
+        contract = copy.deepcopy(gen.build_contract(4))
+        contract["two_body_phase_k"].pop()
+        with self.assertRaises(ValueError):
+            circuit.exact_probabilities(contract)
+
 
 if __name__ == "__main__":
     unittest.main()

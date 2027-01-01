@@ -13,8 +13,8 @@ class ExactReferenceLimitError(ValueError):
 def exact_probabilities(contract, max_exact_n=EXACT_STATEVECTOR_MAX_N):
     """Return p(x)=2^(-2n)|sum_z (-1)^(x.z) exp(i f(z))|^2 in integer x order.
 
-    The contract's serialized bit order is qubit-0-most-significant. The FWHT acts
-    over integer-index bits; parity is invariant under the corresponding bit
+    The contract's serialized bit order is qubit-0-most-significant. The FWHT
+    operates on integer-index bits; parity is invariant under that bit
     permutation, so output indices map to the same declared bitstring order.
     No renormalization is applied: normalization error remains measurable.
     """
@@ -40,8 +40,11 @@ def exact_probabilities(contract, max_exact_n=EXACT_STATEVECTOR_MAX_N):
         raise ValueError("two-body coefficient table must be an array")
     one = {}
     for item in one_body:
+        if not isinstance(item, dict):
+            raise ValueError("one-body entries must be objects")
         index, phase = item.get("index"), item.get("phase_k")
-        if index in one or not isinstance(index, int) or not 0 <= index < n:
+        if (isinstance(index, bool) or not isinstance(index, int) or
+                index in one or not 0 <= index < n):
             raise ValueError("invalid or duplicate one-body index")
         if isinstance(phase, bool) or not isinstance(phase, int) or not 0 <= phase <= 8:
             raise ValueError("one-body phase_k must be an integer in [0,8]")
@@ -50,6 +53,8 @@ def exact_probabilities(contract, max_exact_n=EXACT_STATEVECTOR_MAX_N):
         raise ValueError("one-body indices are incomplete")
     edges = set()
     for item in two_body:
+        if not isinstance(item, dict):
+            raise ValueError("two-body entries must be objects")
         edge, phase = item.get("edge"), item.get("phase_k")
         if not isinstance(edge, list) or len(edge) != 2:
             raise ValueError("two-body edge must contain two indices")
@@ -63,6 +68,11 @@ def exact_probabilities(contract, max_exact_n=EXACT_STATEVECTOR_MAX_N):
         if isinstance(phase, bool) or not isinstance(phase, int) or not 0 <= phase <= 8:
             raise ValueError("two-body phase_k must be an integer in [0,8]")
         edges.add((left, right))
+    declared = contract.get("edges")
+    if (not isinstance(declared, list) or
+            [tuple(edge) for edge in declared if isinstance(edge, list) and len(edge) == 2] !=
+            sorted(edges) or len(declared) != len(edges)):
+        raise ValueError("two-body coefficient table must exactly match the declared edge list")
 
     state_count = 1 << n
     z = np.arange(state_count, dtype=np.uint32)
@@ -71,7 +81,7 @@ def exact_probabilities(contract, max_exact_n=EXACT_STATEVECTOR_MAX_N):
     for index, phase_k in one.items():
         bit = ((z >> (n - 1 - index)) & 1).astype(np.float64)
         phase_function += (angle_unit * phase_k) * (1.0 - 2.0 * bit)
-    phase_lookup = {(tuple(item["edge"])): item["phase_k"] for item in two_body}
+    phase_lookup = {tuple(item["edge"]): item["phase_k"] for item in two_body}
     for (left, right), phase_k in phase_lookup.items():
         left_bit = ((z >> (n - 1 - left)) & 1).astype(np.float64)
         right_bit = ((z >> (n - 1 - right)) & 1).astype(np.float64)
