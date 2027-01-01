@@ -45,7 +45,7 @@ def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
         spin_product = np.ones(size, dtype=np.int8)
         for q in support:
             bit = (basis >> (n - 1 - q)) & 1
-            spin_product *= (1 - 2 * bit).astype(np.int8)
+            spin_product *= np.where(bit == 0, 1, -1).astype(np.int8)
         phase += theta * spin_product
     y = np.exp(1j * phase).astype(np.complex128)
     width = 1
