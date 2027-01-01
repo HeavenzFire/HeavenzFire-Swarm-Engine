@@ -78,6 +78,8 @@ def extract_sampler_indices(documents: list[tuple[str, dict]]) -> tuple[list[int
             key = path[-1].lower() if path else ""
             if key in {"probability_vector_sha256", "probabilities_sha256", "probability_sha256"}:
                 metadata["reported_probability_sha256"] = str(value).removeprefix("sha256:")
+            if key in {"circuit_sha256", "contract_sha256"}:
+                metadata["reported_circuit_sha256"] = str(value).removeprefix("sha256:")
             if len(value) != 1024:
                 continue
             if all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x < (1 << N) for x in value):
@@ -99,6 +101,14 @@ def find_attacker_receipt(documents):
                if doc.get("schema") == "heavenzfire.iqp-vortex-n20-attack-receipt/1"]
     if len(matches) != 1:
         raise ValueError(f"expected one attacker receipt, found {len(matches)}")
+    return matches[0]
+
+
+def find_independent_receipt(documents):
+    matches = [(name, doc) for name, doc in documents
+               if doc.get("schema") == "heavenzfire.iqp-vortex-n20-independent-receipt/1"]
+    if len(matches) != 1:
+        raise ValueError(f"expected one independent attacker receipt, found {len(matches)}")
     return matches[0]
 
 
@@ -139,6 +149,20 @@ def pairwise_tvd(left: np.ndarray, left_n: int, right: np.ndarray, right_n: int)
     return float(0.5 * np.abs(left / left_n - right / right_n).sum(dtype=np.float64))
 
 
+def xeb_difference_interval(left_indices: list[int], right_indices: list[int],
+                            ideal: np.ndarray, seed: int) -> list[float]:
+    left = ideal[np.asarray(left_indices, dtype=np.int64)] * ideal.size - 1.0
+    right = ideal[np.asarray(right_indices, dtype=np.int64)] * ideal.size - 1.0
+    rng = np.random.default_rng(seed)
+    draws = np.empty(BOOTSTRAPS, dtype=np.float64)
+    for start in range(0, BOOTSTRAPS, 64):
+        stop = min(start + 64, BOOTSTRAPS)
+        li = rng.integers(0, len(left), size=(stop - start, len(left)))
+        ri = rng.integers(0, len(right), size=(stop - start, len(right)))
+        draws[start:stop] = left[li].mean(axis=1) - right[ri].mean(axis=1)
+    return [float(x) for x in np.quantile(draws, [0.025, 0.975])]
+
+
 def main():
     started = time.monotonic()
     token = os.environ.get("GITHUB_TOKEN")
@@ -150,11 +174,21 @@ def main():
     attack_docs = json_documents(attack_zip)
     sampler_indices, sampler_meta_fields = extract_sampler_indices(sampler_docs)
     _, attack = find_attacker_receipt(attack_docs)
+    _, independent = find_independent_receipt(attack_docs)
+
+    if independent.get("contract_independent_verifier") != "PASS":
+        raise ValueError("attacker independent contract verifier did not PASS")
+    if independent.get("sample_hash_xeb_tvd_recomputation") != "PASS":
+        raise ValueError("attacker independent sample/XEB/TVD verifier did not PASS")
+    if independent.get("mps_tensor_convergence_recomputed") != "PASS_TENSOR_RECONSTRUCTION_AND_DISCARDED_WEIGHT_RECONCILED":
+        raise ValueError("attacker independent MPS tensor verifier did not PASS")
 
     if attack.get("n") != N or attack.get("experiment_family") != "iqp_quadratic":
         raise ValueError("attacker receipt is not the frozen n=20 quadratic experiment")
     if attack.get("contract_sha256") != attack.get("contract", {}).get("circuit_sha256"):
         raise ValueError("attacker contract identity mismatch")
+    if sampler_meta_fields.get("reported_circuit_sha256") != attack.get("contract_sha256"):
+        raise ValueError("sampler and attacker circuit hashes do not match")
 
     package = Path(__file__).resolve().parent
     generator_path = package / "attack_n20.py"
@@ -204,6 +238,9 @@ def main():
             continue
         comparisons[name] = {
             "sampler_minus_classical_xeb": results["sampler"]["linear_xeb"] - result["linear_xeb"],
+            "sampler_minus_classical_xeb_95_bootstrap": xeb_difference_interval(
+                sampler_indices, attacker_sets[name], ideal, 20270101 + len(name)
+            ),
             "empirical_tvd_sampler_vs_classical": pairwise_tvd(
                 sampler_counts, results["sampler"]["sample_count"],
                 np.bincount(np.asarray(attacker_sets[name], dtype=np.int64), minlength=ideal.size),
@@ -237,6 +274,7 @@ def main():
         "gates": {
             "sampler_artifact_digest": "PASS",
             "attacker_artifact_digest": "PASS",
+            "attacker_independent_verifier": "PASS",
             "circuit_identity": "PASS",
             "probability_vector_reconstruction": "PASS",
             "sampler_sample_stream_integrity": "PASS",
