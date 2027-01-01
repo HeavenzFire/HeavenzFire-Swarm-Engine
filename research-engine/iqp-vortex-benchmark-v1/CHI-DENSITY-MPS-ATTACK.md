@@ -108,10 +108,10 @@ This is a distinct Build 1 experiment against the frozen **quadratic** n=20 circ
 
 ### Verified execution and receipt
 
-Workflow run **53103662073** completed successfully at source HEAD `84dda6c2cf36b9e658e30a65c2f8584956ccfb9f`.
+Workflow run **53103732508** completed successfully at source HEAD `7e1b18d5fd4277ae595f08c8db8259f21f96989c`.
 
-Artifact ID: `18386164870`  
-Artifact digest: `sha256:cb42d76511eba111e2739e2eacbd8c1a32b9f1b66e65261220f2283ec850f13e`  
+Artifact ID: `18386844394`  
+Artifact digest: `sha256:3b7dbb7a5548dd824e4f9fd1882e61aaa0c221c57ae75f7d4db6ab77bb29527b`  
 Artifact contents: `n20-attack-receipt.json` and `n20-independent-receipt.json`.
 
 The exact Build 1 circuit hash in the receipt is `sha256:7745600313b98f84f885a0653486f479f459a1c3283ed65c7f34830c2f84e652`.
