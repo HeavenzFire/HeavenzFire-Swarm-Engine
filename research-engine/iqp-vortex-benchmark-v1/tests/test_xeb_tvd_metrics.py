@@ -69,6 +69,33 @@ class XebTvdMetricTests(unittest.TestCase):
             self.assertEqual(values, (0.25, 0.25, 0.25, 0.25))
             self.assertEqual(len(raw), 32)
 
+    def test_contract_reader_verifies_n20_identity(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "contract.json"
+            circuit = {"family": "iqp_quadratic", "n": 20}
+            canonical = json.dumps(circuit, ensure_ascii=False, sort_keys=True,
+                                   separators=(",", ":"), allow_nan=False).encode("utf-8")
+            circuit["circuit_sha256"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+            bundle = {"schema": "heavenzfire.iqp-vortex-build1-bundle/1",
+                      "circuits": [circuit]}
+            path.write_text(json.dumps(bundle), encoding="utf-8")
+            result = xeb.read_contract(path)
+            self.assertEqual(result["circuit_sha256"], circuit["circuit_sha256"])
+            self.assertTrue(result["sha256"].startswith("sha256:"))
+
+    def test_contract_reader_rejects_mutated_identity(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "contract.json"
+            bundle = {"schema": "heavenzfire.iqp-vortex-build1-bundle/1",
+                      "circuits": [{"family": "iqp_quadratic", "n": 20,
+                                    "circuit_sha256": "sha256:" + "0" * 64}]}
+            path.write_text(json.dumps(bundle), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                xeb.read_contract(path)
+
     def test_sample_reader_rejects_out_of_range(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "samples.txt"
