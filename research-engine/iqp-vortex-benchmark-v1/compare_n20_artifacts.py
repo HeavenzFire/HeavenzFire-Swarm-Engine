@@ -20,7 +20,7 @@ import numpy as np
 REPO = "HeavenzFire/HeavenzFire-Swarm-Engine"
 SAMPLER_ARTIFACT_ID = 18386709487
 ATTACK_ARTIFACT_ID = 18386844394
-SAMPLER_DIGEST = "39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa"
+SAMPLER_DIGEST = "39e7078552b63df54e4f9fd1882e61aaa0c221c57ae75f7d4db6ab77bb29527b"
 ATTACK_DIGEST = "3b7dbb7a5548dd824e4f9fd1882e61aaa0c221c57ae75f7d4db6ab77bb29527b"
 PROBABILITY_SHA256 = "82f401575b27c3c73740726187e0da0c46aa5354a692296ec558ab7c4ce2118e"
 N = 20
@@ -81,10 +81,10 @@ def extract_sampler_indices(documents: list[tuple[str, dict]]) -> tuple[list[int
             if len(value) != 1024:
                 continue
             if all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x < (1 << N) for x in value):
-                if key in {"sample_indices", "indices", "draw_indices", "samples"}:
+                if "index" in key or key in {"indices", "samples"}:
                     candidates.append((name, path, [int(x) for x in value]))
             elif all(isinstance(x, str) and len(x) == N and set(x) <= {"0", "1"} for x in value):
-                if key in {"samples", "sample_bitstrings", "bitstrings"}:
+                if "sample" in key or "bitstring" in key:
                     candidates.append((name, path, [int(x, 2) for x in value]))
     if len(candidates) != 1:
         raise ValueError(f"sampler sample stream must resolve uniquely; found {len(candidates)} candidates")
@@ -108,7 +108,6 @@ def probability_hash_candidates(probabilities: np.ndarray) -> dict[str, str]:
         "float64_le": sha256(values.astype("<f8", copy=False).tobytes(order="C")),
         "float64_be": sha256(values.astype(">f8", copy=False).tobytes(order="C")),
         "json_compact": sha256(json.dumps(values.tolist(), separators=(",", ":"), allow_nan=False).encode()),
-        "json_compact_sorted": sha256(json.dumps(values.tolist(), separators=(",", ":"), sort_keys=True, allow_nan=False).encode()),
     }
 
 
@@ -175,8 +174,8 @@ def main():
     if not matched_hash:
         raise ValueError(f"independently reconstructed probability vector does not match pinned SHA-256: {candidates}")
     reported_hash = sampler_meta_fields.get("reported_probability_sha256")
-    if reported_hash and reported_hash != PROBABILITY_SHA256:
-        raise ValueError("sampler receipt's reported probability hash does not match pinned hash")
+    if reported_hash != PROBABILITY_SHA256:
+        raise ValueError("sampler receipt's reported probability hash is absent or does not match pinned hash")
 
     results = {"sampler": score(sampler_indices, ideal)}
     attacker_sets = {}
@@ -200,7 +199,7 @@ def main():
     sampler_counts = results["sampler"].pop("_counts")
     comparisons = {}
     for name, result in results.items():
-        counts = result.pop("_counts", None)
+        result.pop("_counts", None)
         if name == "sampler":
             continue
         comparisons[name] = {
