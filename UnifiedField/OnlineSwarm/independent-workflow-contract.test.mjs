@@ -42,3 +42,12 @@ test('independent-agent workflow accepts serial concurrency and defaults to one'
   assert.ok(workflow.includes('inputs.max_parallel >= 1 && inputs.max_parallel <= 64'));
   assert.ok(workflow.includes('max-parallel: ${{ inputs.max_parallel || 1 }}'));
 });
+
+
+test('RPD job conditions avoid unsupported expression arithmetic and shell guard keeps +2 margin', () => {
+  assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
+  assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
+  assert.doesNotMatch(workflow, /inputs\\.total_rpd\\s*[<>]=?\\s*inputs\\.tasks_per_shard\\s*[+<]/);
+  assert.match(workflow, /RPD >= TASKS \\+ 2/);
+  assert.match(workflow, /Enforce exact RPD reservation before credential access/);
+});
