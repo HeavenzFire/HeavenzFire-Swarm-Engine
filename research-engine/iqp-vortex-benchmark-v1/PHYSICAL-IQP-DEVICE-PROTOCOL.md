@@ -148,8 +148,8 @@ The machine-readable schema and empty NOT RUN ledger template accompany this doc
 ## 8. Current evidence boundary
 
 - Build 1 generator/verifier and exact n=20 sampler: separate PASS receipts already integrated on the current branch.
-- Independent n=20 MPS audit: current report records chi=64/128/256 with maximum observed bond dimension 16, zero discarded squared singular weight, state fidelity approximately 1 and full-distribution TVD approximately 3.907364130561024e-15 (from the independently verified attacker run log). This makes n=20 a classical calibration target, not a hardness target.
-- The XEB/TVD evaluator and protocol are implemented on a separate branch, but its current source protocol says the 1,000,000-sample streams, 60-seed manifest and independent target-probability provenance are absent. A queued workflow is not execution.
+- Independent n=20 MPS audit run 53103833947: chi=64/128/256 XEB point estimates 14.12773385 / 13.99500333 / 14.43847418; maximum observed bond dimension 16, zero discarded squared singular weight, state fidelity 0.9999999999999994 and full-distribution TVD 3.907364130561024e-15. This makes n=20 a classical calibration target, not a hardness target.
+- Independent n=20 XEB scoring is now executed in Build 1 CI run 53105120084 at branch HEAD ce88552956e7f449630e8cb6f26a718a95a89517: 10,000 exact-sampler samples, independent oracle hash 82f401575b27c3c73740726187e0da0c46aa5354a692296ec558ab7c4ce2118e, XEB point 13.7781931799 and 95% lower endpoint 13.3019906111; the run's 59-test suite and verifier reported PASS. This is an offline exact-classical n=20 sampler, not a QPU result. The separate 1,000,000-sample / 20-replicate XEB/TVD protocol remains unexecuted: its streams, 60-seed manifest and independent target-probability provenance are still absent.
 - No physical QPU job, hardware calibration capture, physical sample stream, hardware resource ledger, or device-vs-classical comparison is present.
 - Build 2 cubic chi-density remains separate and ABSTAIN.
 
