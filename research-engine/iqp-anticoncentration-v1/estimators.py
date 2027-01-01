@@ -39,6 +39,11 @@ class DefinitionUnavailable(RuntimeError):
     """A requested metric has no frozen mathematical definition."""
 
 
+def _is_sha256_hex(value: object) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(ch in "0123456789abcdef" for ch in value))
+
+
 def _validate_distribution(probabilities: Sequence[float]) -> tuple[float, ...]:
     if not probabilities:
         raise InputError("probability vector must not be empty")
@@ -76,7 +81,7 @@ def collision_anticoncentration(
     The caller/receipt must establish IID provenance independently.
     No confidence interval or tolerance is invented by this estimator.
     """
-    if not iid_attested:
+    if iid_attested is not True:
         raise InputError("IID provenance must be independently attested")
     if isinstance(n_qubits, bool) or not isinstance(n_qubits, int) or n_qubits < 1:
         raise InputError("n_qubits must be a positive integer")
@@ -171,7 +176,8 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         density = graph.get("cubic_density")
         if not isinstance(tw, int) or isinstance(tw, bool) or tw < 25:
             blockers.append("Independently verified treewidth lower bound >=25 is missing.")
-        if not isinstance(density, (int, float)) or isinstance(density, bool) or density < 0.25:
+        if (not isinstance(density, (int, float)) or isinstance(density, bool)
+                or not math.isfinite(float(density)) or density < 0.25):
             blockers.append("Measured cubic density >=0.25 is missing.")
         if graph.get("nested_cubic") is not False:
             blockers.append("Independent nested-cubic exclusion is missing or failed.")
@@ -187,27 +193,29 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         anti = metrics.get("anticoncentration")
         if not isinstance(anti, dict) or anti.get("measured") is not True:
             blockers.append("Anticoncentration collision measurement is NOT RUN.")
-        elif not isinstance(anti.get("value"), (int, float)) or isinstance(anti.get("value"), bool):
+        elif (not isinstance(anti.get("value"), (int, float)) or isinstance(anti.get("value"), bool)
+              or not math.isfinite(float(anti.get("value")))):
             blockers.append("Anticoncentration numeric result missing.")
-        elif not isinstance(anti.get("sample_count"), int) or anti.get("sample_count", 0) < 2:
+        elif (not isinstance(anti.get("sample_count"), int) or isinstance(anti.get("sample_count"), bool)
+              or anti.get("sample_count", 0) < 2):
             blockers.append("Anticoncentration retained sample count/provenance missing.")
         # The frozen SPEC records target 2.000 but defines no acceptance
         # tolerance or confidence gate. Report measurements; do not invent one.
         blockers.append("Anticoncentration target 2.000 has no frozen acceptance interval/confidence gate.")
-        if not isinstance(metrics.get("iid_provenance_sha256"), str):
+        if not _is_sha256_hex(metrics.get("iid_provenance_sha256")):
             blockers.append("Independent IID sample-provenance evidence/hash missing.")
 
     mps = receipt.get("mps_screening", {})
     if not isinstance(mps, dict) or mps.get("measured") is not True:
         blockers.append("MPS chi sweep through 4096 is NOT RUN.")
     else:
-        if mps.get("chi_max") != 4096 or not isinstance(mps.get("receipt_sha256"), str):
+        if mps.get("chi_max") != 4096 or not _is_sha256_hex(mps.get("receipt_sha256")):
             blockers.append("MPS screening ceiling or evidence hash missing.")
         if mps.get("budget_equivalence_verified") is not True:
             blockers.append("MPS equal-budget/hardware evidence is missing.")
         if mps.get("complete_sweep") is not True:
             blockers.append("MPS chi sweep is incomplete.")
-        if not isinstance(mps.get("target_quality_definition_sha256"), str):
+        if not _is_sha256_hex(mps.get("target_quality_definition_sha256")):
             blockers.append("Build2 MPS target-quality definition is not frozen; screening outcome cannot be adjudicated.")
         elif mps.get("reached_target_quality") is True:
             failures.append("MPS reached the preregistered target quality at or below chi=4096; declared hardness screen fails.")
@@ -216,7 +224,7 @@ def evaluate_receipt(receipt: dict | None) -> dict:
 
     if receipt.get("n") not in (30, 40, 50):
         blockers.append("Primary n must be one of 30, 40, or 50; n=20 is calibration only.")
-    if not isinstance(receipt.get("independent_verifier_sha256"), str):
+    if not _is_sha256_hex(receipt.get("independent_verifier_sha256")):
         blockers.append("Independent verifier identity/hash missing.")
 
     verdict = "FAIL" if failures else ("ABSTAIN" if blockers else "PASS")
