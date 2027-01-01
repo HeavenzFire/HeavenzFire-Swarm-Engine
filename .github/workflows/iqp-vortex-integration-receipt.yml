@@ -7,6 +7,8 @@ on:
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-schema.json"
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt.json"
+      - "research-engine/iqp-vortex-benchmark-v1/requirements.txt"
+      - "research-engine/iqp-vortex-benchmark-v1/evidence/**"
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-validator.py"
       - "research-engine/iqp-vortex-benchmark-v1/tests/test_integration_receipt.py"
       - "research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py"
