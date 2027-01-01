@@ -1,11 +1,6 @@
 name: cubic-v2 MPS scaling benchmark
 
 on:
-  pull_request:
-    paths:
-      - "research-engine/iqp-vortex-cubic-v2/**"
-      - "research-engine/iqp-vortex-benchmark-v1/BUILD2-CUBIC-EXTENSION.md"
-      - ".github/workflows/cubic-v2-mps-scaling.yml"
   push:
     branches:
       - "feat/iqp-vortex-*"
