@@ -39,6 +39,16 @@ def make_sample_receipt(contract, samples, probabilities):
             "receipt_canonical_bytes": len(canonical)}
 
 
+def rehash_receipt(receipt):
+    import hashlib
+    unsigned = {k: v for k, v in receipt.items()
+                if k not in {"receipt_sha256", "receipt_canonical_bytes"}}
+    canonical = oracle.verifier.canonical(unsigned)
+    receipt["receipt_sha256"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+    receipt["receipt_canonical_bytes"] = len(canonical)
+    return receipt
+
+
 class IndependentProbabilityAndXEBTests(unittest.TestCase):
     def test_independent_oracle_matches_evaluator_on_small_sizes(self):
         for n in (4, 6):
@@ -48,20 +58,22 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
             self.assertTrue(oracle.np.allclose(first, second, rtol=0.0, atol=2e-13))
             self.assertAlmostEqual(float(first.sum()), 1.0, delta=2e-13)
 
-    def test_zero_phase_xeb_receipt_passes(self):
-        contract = copy.deepcopy(gen.build_contract(4))
-        for row in contract["one_body_phase_k"]:
-            row["phase_k"] = 0
-        for row in contract["two_body_phase_k"]:
-            row["phase_k"] = 0
-        contract.pop("circuit_sha256")
-        contract["circuit_sha256"] = gen.sha256(gen.jcs_bytes(contract))
+    def test_exact_sampled_frozen_contract_xeb_receipt_passes(self):
+        contract = gen.build_contract(4)
         probabilities = oracle.independent_probabilities(contract)
-        samples = ["0000"] * oracle.REQUIRED_SAMPLES
+        rng = oracle.np.random.Generator(oracle.np.random.PCG64(20270101))
+        indices = rng.choice(1 << 4, size=oracle.REQUIRED_SAMPLES, replace=True, p=probabilities)
+        samples = [format(int(index), "04b") for index in indices]
         sampler_receipt = make_sample_receipt(contract, samples, probabilities)
         result = oracle.score_receipt(contract, sampler_receipt, bootstrap_resamples=100)
         self.assertEqual(result["verdict"], "PASS")
         self.assertGreater(float.fromhex(result["linear_xeb_ci95_lower_hex"]), 0.01)
+        unsigned = {k: v for k, v in result.items()
+                    if k not in {"receipt_sha256", "receipt_canonical_bytes"}}
+        canonical = oracle.verifier.canonical(unsigned)
+        import hashlib
+        self.assertEqual(result["receipt_sha256"],
+                         "sha256:" + hashlib.sha256(canonical).hexdigest())
 
     def test_insufficient_sample_count_abstains(self):
         contract = gen.build_contract(4)
@@ -77,6 +89,7 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         samples = ["0000"] * oracle.REQUIRED_SAMPLES
         receipt = make_sample_receipt(contract, samples, probabilities)
         receipt["probability_vector_sha256"] = "sha256:" + "0" * 64
+        rehash_receipt(receipt)
         with self.assertRaisesRegex(ValueError, "probability oracle hash mismatch"):
             oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
 
@@ -86,6 +99,7 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         samples = ["0000"] * oracle.REQUIRED_SAMPLES
         receipt = make_sample_receipt(contract, samples, probabilities)
         receipt["samples_sha256"] = "sha256:" + "0" * 64
+        rehash_receipt(receipt)
         with self.assertRaisesRegex(ValueError, "sample hash mismatch"):
             oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
 
@@ -105,12 +119,7 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         samples = ["0000"] * oracle.REQUIRED_SAMPLES
         receipt = make_sample_receipt(contract, samples, probabilities)
         receipt["resource_ledger"]["retained_samples"] -= 1
-        unsigned = {k: v for k, v in receipt.items()
-                    if k not in {"receipt_sha256", "receipt_canonical_bytes"}}
-        canonical = oracle.verifier.canonical(unsigned)
-        import hashlib
-        receipt["receipt_sha256"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
-        receipt["receipt_canonical_bytes"] = len(canonical)
+        rehash_receipt(receipt)
         with self.assertRaisesRegex(ValueError, "resource-ledger counts"):
             oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
 

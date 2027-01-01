@@ -180,7 +180,7 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
     passed = enough_samples and point > XEB_THRESHOLD and float(lower) > XEB_THRESHOLD
     verdict = "PASS" if passed else ("ABSTAIN" if not enough_samples else "FAIL")
     resources = _resource_snapshot(started)
-    return {
+    unsigned_xeb = {
         "schema": "heavenzfire.iqp-vortex-independent-xeb-receipt/1",
         "experiment_family": "iqp_quadratic",
         "n": n,
@@ -212,6 +212,9 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
             "The preregistered XEB quality threshold was not met."
         )
     }
+    xeb_bytes = verifier.canonical(unsigned_xeb)
+    return {**unsigned_xeb, "receipt_sha256": sha256(xeb_bytes),
+            "receipt_canonical_bytes": len(xeb_bytes)}
 
 
 def main():
