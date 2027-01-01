@@ -1,0 +1,15 @@
+name: iqp-track-b-regenerate
+on:
+  push:
+    branches: [feat/iqp-track-b-regenerate-n29-39-49-20270101]
+  pull_request:
+    branches: [main]
+jobs:
+  track-b-regenerate-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python research-engine/iqp-cubic-advantage-candidate-v1/track-b-regenerate-validate.py
