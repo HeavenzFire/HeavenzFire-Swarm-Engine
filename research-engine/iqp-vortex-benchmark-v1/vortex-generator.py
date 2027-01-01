@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Build-1 quadratic IQP contract generator (stdlib only)."""
+"""Deterministic Build-1 quadratic IQP contract and control generator (stdlib only)."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -12,7 +12,8 @@ SIZES = (4, 6, 8, 10, 12, 20, 30, 40, 50)
 WORD = (1, 2, 4, 8, 7, 5, 3, 6)
 MATERIAL = (1, 2, 4, 8, 7, 5)
 OSCILLATION = (3, 6)
-GENERATOR_VERSION = "hf-iqp-vortex-generator/1.0.1"
+CONTROLS = ("vortex", "uniform_topology", "structured_graph")
+GENERATOR_VERSION = "hf-iqp-vortex-generator/1.1.0"
 SCHEMA = "heavenzfire.iqp-quadratic-circuit/1"
 MAX_SAFE_INTEGER = (1 << 53) - 1
 
@@ -80,6 +81,86 @@ def topology(n):
     return labels, sorted(material_edges), sorted(oscillation_edges), all_edges
 
 
+def graph_properties(n, edges):
+    adjacency = {i: set() for i in range(n)}
+    for a, b in edges:
+        adjacency[a].add(b)
+        adjacency[b].add(a)
+    degree_sequence = [len(adjacency[i]) for i in range(n)]
+    histogram = []
+    for degree in sorted(set(degree_sequence)):
+        histogram.append({"degree": degree, "vertex_count": degree_sequence.count(degree)})
+    unseen = set(range(n))
+    components = 0
+    while unseen:
+        components += 1
+        todo = [min(unseen)]
+        unseen.remove(todo[0])
+        while todo:
+            v = todo.pop()
+            for w in sorted(adjacency[v] & unseen):
+                unseen.remove(w)
+                todo.append(w)
+    work = {v: set(neighbors) for v, neighbors in adjacency.items()}
+    width = 0
+    while work:
+        def score(v):
+            neighbors = sorted(work[v])
+            missing = sum(1 for i, a in enumerate(neighbors) for b in neighbors[i + 1:]
+                          if b not in work[a])
+            return missing, len(neighbors), v
+        v = min(work, key=score)
+        neighbors = sorted(work[v])
+        width = max(width, len(neighbors))
+        for i, a in enumerate(neighbors):
+            for b in neighbors[i + 1:]:
+                work[a].add(b)
+                work[b].add(a)
+        for a in neighbors:
+            work[a].discard(v)
+        del work[v]
+    return {
+        "connected_components": components,
+        "degree_histogram": histogram,
+        "degree_sequence": degree_sequence,
+        "edge_count": len(edges),
+        "treewidth_estimate": {
+            "algorithm": "deterministic_min_fill_upper_bound/1",
+            "upper_bound": width
+        }
+    }
+
+
+def control_edge_list(n, control, seed=SEED):
+    _, _, _, vortex_edges = topology(n)
+    target = len(vortex_edges)
+    if control == "vortex":
+        return vortex_edges
+    if control == "uniform_topology":
+        candidates = [(j, k) for j in range(n) for k in range(j + 1, n)]
+        candidates.sort(key=lambda edge: (
+            hashlib.sha256(
+                f"HF-IQPV1|RANDOM-EDGE|{seed}|{edge[0]}|{edge[1]}".encode("utf-8")
+            ).digest(), edge
+        ))
+        return sorted(candidates[:target])
+    if control == "structured_graph":
+        candidates = []
+        seen = set()
+        for distance in (1, 2):
+            for j in range(n):
+                k = (j + distance) % n
+                if j == k:
+                    continue
+                edge = (min(j, k), max(j, k))
+                if edge not in seen:
+                    seen.add(edge)
+                    candidates.append((distance, j, edge[0], edge[1]))
+        candidates.sort()
+        return sorted((a, b) for _, _, a, b in candidates[:target])
+    raise ValueError(f"unknown control: {control}")
+
+
 def build_contract(n, seed=SEED):
     if n not in SIZES:
         raise ValueError(f"n must be one of {SIZES}")
@@ -113,17 +194,69 @@ def build_contract(n, seed=SEED):
     return obj
 
 
+def build_control_contract(n, control, seed=SEED):
+    if n not in SIZES or control not in CONTROLS:
+        raise ValueError("unsupported size or control")
+    base = build_contract(n, seed)
+    base.pop("circuit_sha256")
+    edges = control_edge_list(n, control, seed)
+    if control == "vortex":
+        _, material_edges, oscillation_edges, _ = topology(n)
+        classes = {
+            "control_edges": [],
+            "material_cycle": [list(e) for e in material_edges],
+            "oscillation_pairs": [list(e) for e in oscillation_edges]
+        }
+        algorithm = "frozen vortex topology from SPEC section 2"
+    else:
+        classes = {
+            "control_edges": [list(e) for e in edges],
+            "material_cycle": [],
+            "oscillation_pairs": []
+        }
+        algorithm = (
+            "SHA256 digest-ranked complete-graph edge selection; digest ties lexicographic"
+            if control == "uniform_topology" else
+            "distance-1-then-2 undirected circulant candidates; ordered by distance,origin,edge"
+        )
+    base.update({
+        "control": control,
+        "control_algorithm": algorithm,
+        "edge_classes": classes,
+        "edges": [list(e) for e in edges],
+        "graph_properties": graph_properties(n, edges),
+        "schema": "heavenzfire.iqp-quadratic-control-circuit/1",
+        "two_body_phase_k": [
+            {"edge": [j, k], "phase_k": coefficient(seed, "TWO", j, k)} for j, k in edges
+        ],
+        "version": "iqp-vortex-quadratic-control-v1"
+    })
+    base["circuit_sha256"] = sha256(jcs_bytes(base))
+    return base
+
+
 def generate_bundle():
-    circuits = [build_contract(n) for n in SIZES]
-    return {"circuits": circuits, "schema": "heavenzfire.iqp-vortex-build1-bundle/1"}
+    return {"circuits": [build_contract(n) for n in SIZES],
+            "schema": "heavenzfire.iqp-vortex-build1-bundle/1"}
+
+
+def generate_control_bundle():
+    return {"circuits": [build_control_contract(n, control) for n in SIZES for control in CONTROLS],
+            "schema": "heavenzfire.iqp-vortex-build1-controls/1"}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
+    parser.add_argument("--controls-out")
     args = parser.parse_args()
     Path(args.out).write_text(json.dumps(generate_bundle(), indent=2, sort_keys=True) + "\n",
                               encoding="utf-8")
+    if args.controls_out:
+        Path(args.controls_out).write_text(
+            json.dumps(generate_control_bundle(), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent Build-1 contract regeneration and receipt writer; no generator imports."""
+"""Independent Build-1 quadratic contract regeneration and receipt writer; no generator imports."""
 from __future__ import annotations
 import argparse
 import copy
@@ -15,7 +15,8 @@ SEED = "HEAVENZFIRE-IQP-VORTEX-BENCHMARK-V1-20261231"
 SIZES = [4, 6, 8, 10, 12, 20, 30, 40, 50]
 LABELS = [1, 2, 4, 8, 7, 5, 3, 6]
 MATERIAL_LABELS = {1, 2, 4, 8, 7, 5}
-VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.2"
+CONTROLS = ["vortex", "uniform_topology", "structured_graph"]
+VERIFY_VERSION = "hf-iqp-independent-regenerator/1.1.0"
 SAFE_INT = 9007199254740991
 ROOT = Path(__file__).resolve().parent
 
@@ -110,6 +111,125 @@ def regenerate(size):
     return contract
 
 
+def control_edges(size, control):
+    base = regenerate(size)
+    target = len(base["edges"])
+    if control == "vortex":
+        return [tuple(e) for e in base["edges"]]
+    if control == "uniform_topology":
+        candidates = []
+        for left in range(size):
+            for right in range(left + 1, size):
+                preimage = f"HF-IQPV1|RANDOM-EDGE|{SEED}|{left}|{right}".encode("utf-8")
+                candidates.append((hashlib.sha256(preimage).digest(), left, right))
+        candidates.sort(key=lambda row: (row[0], row[1], row[2]))
+        return sorted((left, right) for _, left, right in candidates[:target])
+    if control == "structured_graph":
+        ranked, seen = [], set()
+        for distance in (1, 2):
+            for origin in range(size):
+                endpoint = (origin + distance) % size
+                if endpoint == origin:
+                    continue
+                edge = tuple(sorted((origin, endpoint)))
+                if edge in seen:
+                    continue
+                seen.add(edge)
+                ranked.append((distance, origin, edge[0], edge[1]))
+        ranked.sort()
+        return sorted((left, right) for _, _, left, right in ranked[:target])
+    raise ValueError("unknown control")
+
+
+def control_graph_properties(size, edges):
+    graph = [set() for _ in range(size)]
+    for left, right in edges:
+        graph[left].add(right)
+        graph[right].add(left)
+    degrees = [len(neighbors) for neighbors in graph]
+    histogram = []
+    for degree in sorted(set(degrees)):
+        histogram.append({"degree": degree, "vertex_count": sum(d == degree for d in degrees)})
+    remaining = set(range(size))
+    components = 0
+    while remaining:
+        components += 1
+        root = min(remaining)
+        remaining.remove(root)
+        stack = [root]
+        while stack:
+            current = stack.pop()
+            found = graph[current] & remaining
+            remaining.difference_update(found)
+            stack.extend(found)
+    adjacency = {vertex: set(neighbors) for vertex, neighbors in enumerate(graph)}
+    width = 0
+    while adjacency:
+        ranked = []
+        for vertex, neighbors in adjacency.items():
+            ordered = sorted(neighbors)
+            fill = sum(1 for i, a in enumerate(ordered) for b in ordered[i + 1:]
+                       if b not in adjacency[a])
+            ranked.append((fill, len(neighbors), vertex))
+        _, _, selected = min(ranked)
+        neighbors = sorted(adjacency[selected])
+        width = max(width, len(neighbors))
+        for i, left in enumerate(neighbors):
+            for right in neighbors[i + 1:]:
+                adjacency[left].add(right)
+                adjacency[right].add(left)
+        for neighbor in neighbors:
+            adjacency[neighbor].discard(selected)
+        del adjacency[selected]
+    return {
+        "connected_components": components,
+        "degree_histogram": histogram,
+        "degree_sequence": degrees,
+        "edge_count": len(edges),
+        "treewidth_estimate": {
+            "algorithm": "deterministic_min_fill_upper_bound/1",
+            "upper_bound": width
+        }
+    }
+
+
+def regenerate_control(size, control):
+    if size not in SIZES or control not in CONTROLS:
+        raise ValueError("unsupported control circuit")
+    base = regenerate(size)
+    base.pop("circuit_sha256")
+    edges = control_edges(size, control)
+    if control == "vortex":
+        material = base["edge_classes"]["material_cycle"]
+        oscillation = base["edge_classes"]["oscillation_pairs"]
+        classes = {"control_edges": [], "material_cycle": material,
+                   "oscillation_pairs": oscillation}
+        algorithm = "frozen vortex topology from SPEC section 2"
+    elif control == "uniform_topology":
+        classes = {"control_edges": [list(e) for e in edges],
+                   "material_cycle": [], "oscillation_pairs": []}
+        algorithm = "SHA256 digest-ranked complete-graph edge selection; digest ties lexicographic"
+    else:
+        classes = {"control_edges": [list(e) for e in edges],
+                   "material_cycle": [], "oscillation_pairs": []}
+        algorithm = "distance-1-then-2 undirected circulant candidates; ordered by distance,origin,edge"
+    base.update({
+        "control": control,
+        "control_algorithm": algorithm,
+        "edge_classes": classes,
+        "edges": [list(e) for e in edges],
+        "graph_properties": control_graph_properties(size, edges),
+        "schema": "heavenzfire.iqp-quadratic-control-circuit/1",
+        "two_body_phase_k": [
+            {"edge": [left, right], "phase_k": phase_for(SEED, "TWO", left, right)}
+            for left, right in edges
+        ],
+        "version": "iqp-vortex-quadratic-control-v1"
+    })
+    base["circuit_sha256"] = digest(canonical(base))
+    return base
+
+
 def verify_contract(contract):
     if not isinstance(contract, dict):
         raise ValueError("contract must be an object")
@@ -128,6 +248,18 @@ def verify_contract(contract):
     return True
 
 
+def verify_control_contract(contract):
+    if not isinstance(contract, dict) or contract.get("family") != "iqp_quadratic":
+        raise ValueError("control contract family mismatch")
+    forbidden = {"cubic_terms", "T", "triple_phase_k", "cubic_density"} & set(contract)
+    if forbidden:
+        raise ValueError("Build-1 control verifier rejects Build-2 fields")
+    expected = regenerate_control(contract.get("n"), contract.get("control"))
+    if canonical(contract) != canonical(expected):
+        raise ValueError("independent control regeneration mismatch")
+    return True
+
+
 def verify_bundle(bundle):
     if not isinstance(bundle, dict) or bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
         raise ValueError("unknown bundle schema")
@@ -139,16 +271,36 @@ def verify_bundle(bundle):
         try:
             verify_contract(circuit)
             raw = canonical(circuit)
-            rows.append({
-                "n": circuit["n"],
-                "canonical_bytes": len(raw),
-                "canonical_bytes_sha256": digest(raw),
-                "circuit_sha256": circuit["circuit_sha256"],
-                "edge_count": len(circuit["edges"]),
-                "byte_identical": True
-            })
+            rows.append({"n": circuit["n"], "canonical_bytes": len(raw),
+                         "canonical_bytes_sha256": digest(raw),
+                         "circuit_sha256": circuit["circuit_sha256"],
+                         "edge_count": len(circuit["edges"]), "byte_identical": True})
         except Exception as exc:
             discrepancies.append({"n": circuit.get("n"), "reason": str(exc)})
+    return rows, discrepancies
+
+
+def verify_control_bundle(bundle):
+    if not isinstance(bundle, dict) or bundle.get("schema") != "heavenzfire.iqp-vortex-build1-controls/1":
+        raise ValueError("unknown controls bundle schema")
+    circuits = bundle.get("circuits")
+    expected_keys = [(n, control) for n in SIZES for control in CONTROLS]
+    if not isinstance(circuits, list) or [(c.get("n"), c.get("control")) for c in circuits] != expected_keys:
+        raise ValueError("control bundle must contain 27 circuits in frozen size/control order")
+    rows, discrepancies = [], []
+    for circuit in circuits:
+        try:
+            verify_control_contract(circuit)
+            raw = canonical(circuit)
+            rows.append({"n": circuit["n"], "control": circuit["control"],
+                         "canonical_bytes": len(raw), "canonical_bytes_sha256": digest(raw),
+                         "circuit_sha256": circuit["circuit_sha256"],
+                         "edge_count": len(circuit["edges"]),
+                         "graph_properties": circuit["graph_properties"],
+                         "byte_identical": True})
+        except Exception as exc:
+            discrepancies.append({"n": circuit.get("n"), "control": circuit.get("control"),
+                                  "reason": str(exc)})
     return rows, discrepancies
 
 
@@ -172,40 +324,65 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--contract", required=True)
     parser.add_argument("--receipt", required=True)
+    parser.add_argument("--controls")
+    parser.add_argument("--controls-receipt")
     args = parser.parse_args()
     test_execution = execute_required_tests()
     bundle = json.loads(Path(args.contract).read_text(encoding="utf-8"))
     rows, discrepancies = verify_bundle(bundle)
+    control_rows, control_discrepancies = [], []
+    if args.controls:
+        controls_bundle = json.loads(Path(args.controls).read_text(encoding="utf-8"))
+        control_rows, control_discrepancies = verify_control_bundle(controls_bundle)
+    if args.controls_receipt and not args.controls:
+        raise SystemExit("--controls-receipt requires --controls")
     all_identical = len(rows) == len(SIZES) and not discrepancies
-    verdict = ("PASS" if all_identical and test_execution["status"] == "PASS"
-               else "FAIL" if discrepancies or test_execution["status"] == "FAIL"
+    controls_identical = not args.controls or (
+        len(control_rows) == len(SIZES) * len(CONTROLS) and not control_discrepancies
+    )
+    all_verified = all_identical and controls_identical
+    verdict = ("PASS" if all_verified and test_execution["status"] == "PASS"
+               else "FAIL" if discrepancies or control_discrepancies or test_execution["status"] == "FAIL"
                else "ABSTAIN")
     receipt = {
         "schema": "heavenzfire.iqp-vortex-generator-verification-receipt/1",
         "experiment_family": "iqp_quadratic",
-        "build_scope": "Build 1 deterministic contract generation only",
-        "seed": SEED,
-        "sizes": SIZES,
-        "generator_version": "hf-iqp-vortex-generator/1.0.1",
+        "build_scope": "Build 1 deterministic vortex and topology-control contract generation",
+        "seed": SEED, "sizes": SIZES,
+        "generator_version": "hf-iqp-vortex-generator/1.1.0",
         "independent_verifier_version": VERIFY_VERSION,
         "test_execution": test_execution,
         "per_size": rows,
         "byte_identical_for_every_size": all_identical,
-        "discrepancies": discrepancies,
+        "control_circuits": control_rows,
+        "byte_identical_for_every_control_variant": controls_identical,
+        "discrepancies": discrepancies + control_discrepancies,
         "verdict": verdict,
         "verdict_reason": (
-            "Independent regeneration is byte-identical for all nine frozen sizes and the verifier-executed test suite passed."
+            "Independent regeneration is byte-identical for all vortex and control contracts and the verifier-executed test suite passed."
             if verdict == "PASS" else
-            "A deterministic contract, hash, or required test check failed." if verdict == "FAIL" else
-            "Required test execution was unavailable; no PASS is permitted."
+            "A deterministic contract, hash, control, or required test check failed." if verdict == "FAIL" else
+            "Required test execution or control verification was unavailable; no PASS is permitted."
         )
     }
     Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
+    if args.controls_receipt:
+        control_receipt = {
+            "schema": "heavenzfire.iqp-vortex-control-verification-receipt/1",
+            "seed": SEED, "sizes": SIZES, "controls": CONTROLS,
+            "per_control": control_rows,
+            "byte_identical_for_every_control_variant": controls_identical,
+            "discrepancies": control_discrepancies,
+            "verdict": "PASS" if controls_identical and test_execution["status"] == "PASS" else verdict
+        }
+        Path(args.controls_receipt).write_text(json.dumps(control_receipt, indent=2, sort_keys=True) + "\n",
+                                              encoding="utf-8")
     print(json.dumps({"verdict": verdict, "sizes_verified": len(rows),
+                      "controls_verified": len(control_rows),
                       "test_status": test_execution["status"],
                       "test_count": test_execution["test_count"],
-                      "discrepancies": discrepancies}, sort_keys=True))
+                      "discrepancies": discrepancies + control_discrepancies}, sort_keys=True))
     if verdict != "PASS":
         raise SystemExit(1)
 

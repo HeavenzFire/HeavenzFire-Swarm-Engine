@@ -106,6 +106,46 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
         for circuit in bundle["circuits"]:
             self.assertTrue(ver.verify_contract(circuit))
 
+    def test_all_topology_controls_have_equal_vortex_edge_budget(self):
+        bundle = gen.generate_control_bundle()
+        self.assertEqual(len(bundle["circuits"]), 27)
+        for n in gen.SIZES:
+            rows = [c for c in bundle["circuits"] if c["n"] == n]
+            self.assertEqual([c["control"] for c in rows], list(gen.CONTROLS))
+            self.assertEqual(len({len(c["edges"]) for c in rows}), 1)
+            self.assertTrue(all(c["graph_properties"]["edge_count"] == len(c["edges"]) for c in rows))
+
+    def test_uniform_control_uses_digest_rank_order(self):
+        n = 12
+        edges = gen.control_edge_list(n, "uniform_topology")
+        ranked = sorted(
+            ((gen.hashlib.sha256(f"HF-IQPV1|RANDOM-EDGE|{gen.SEED}|{j}|{k}".encode()).digest(), (j, k))
+             for j in range(n) for k in range(j + 1, n)),
+            key=lambda item: (item[0], item[1])
+        )
+        self.assertEqual(edges, sorted(edge for _, edge in ranked[:len(gen.topology(n)[3])]))
+
+    def test_structured_control_uses_distance_order(self):
+        n = 10
+        candidates, seen = [], set()
+        for distance in (1, 2):
+            for origin in range(n):
+                edge = tuple(sorted((origin, (origin + distance) % n)))
+                if edge not in seen:
+                    seen.add(edge)
+                    candidates.append((distance, origin, *edge))
+        candidates.sort()
+        expected = sorted((a, b) for _, _, a, b in candidates[:len(gen.topology(n)[3])])
+        self.assertEqual(gen.control_edge_list(n, "structured_graph"), expected)
+
+    def test_independent_regeneration_of_all_27_controls(self):
+        bundle = gen.generate_control_bundle()
+        rows, discrepancies = ver.verify_control_bundle(bundle)
+        self.assertEqual(len(rows), 27)
+        self.assertEqual(discrepancies, [])
+        for circuit in bundle["circuits"]:
+            self.assertTrue(ver.verify_control_contract(circuit))
+
     def test_no_float_or_duplicate_edges(self):
         for n in gen.SIZES:
             circuit = gen.build_contract(n)
