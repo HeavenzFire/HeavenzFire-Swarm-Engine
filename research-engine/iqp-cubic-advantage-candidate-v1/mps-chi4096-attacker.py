@@ -108,7 +108,7 @@ def initial_plus(n):
     return [v.reshape(1,2,1).copy() for _ in range(n)]
 
 def run_circuit(n, terms, phase_map, chi, sample_count=0, seed=0):
-    started=time.perf_counter(); order=ordering(n,terms)
+    started=time.perf_counter(); order=ordering(n,[tuple(x["vertices"]) for x in terms])
     # MPS physical order is the optimized logical order. Keep both maps explicit.
     logical_to_pos={q:i for i,q in enumerate(order)}
     mps=initial_plus(n); disc=[]; swaps=0
