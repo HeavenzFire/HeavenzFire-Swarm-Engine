@@ -1,0 +1,24 @@
+{
+  "schema": "heavenzfire.iqp.treewidth-certificate-receipt/1",
+  "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+  "protocol_head": "60565bb52c2324d353e1629b2fdaa3a610215b86",
+  "branch": "feat/iqp-vortex-treewidth-cert-20270101",
+  "status": "NOT RUN",
+  "threshold": 25,
+  "certificate_type": "grid_minor",
+  "graph": null,
+  "certificate": null,
+  "verified_lower_bound": null,
+  "heuristic_upper_bound": null,
+  "sizes": [30, 40, 50],
+  "contract_gates": {
+    "cubic_density_min": 0.25,
+    "nested_cubic_forbidden": true,
+    "delta": 0.15,
+    "a_target": 0.498,
+    "anticoncentration_target": 2.0,
+    "mps_chi_threshold": 4096
+  },
+  "tests": {"status": "NOT RUN", "passed": 0, "failed": 0},
+  "blockers": ["No graph instance or grid-minor certificate supplied to this verifier."]
+}
