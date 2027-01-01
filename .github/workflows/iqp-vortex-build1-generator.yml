@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "feat/iqp-vortex-build1-generator-*"
+      - "feat/iqp-vortex-tests-receipt-*"
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/**"
       - ".github/workflows/iqp-vortex-build1-generator.yml"
@@ -21,16 +22,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run deterministic and rejection tests
-        run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -v
       - name: Generate all frozen quadratic contracts
         run: python research-engine/iqp-vortex-benchmark-v1/vortex-generator.py --out research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
-      - name: Independently regenerate, compare bytes, and write receipt
+      - name: Independently regenerate, execute tests, compare bytes, and write receipt
         run: >-
           python research-engine/iqp-vortex-benchmark-v1/independent-verifier.py
           --contract research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
           --receipt research-engine/iqp-vortex-benchmark-v1/generator-verification-receipt.json
-          --tests-passed
       - name: Upload exact contract and receipt
         uses: actions/upload-artifact@v4
         with:
