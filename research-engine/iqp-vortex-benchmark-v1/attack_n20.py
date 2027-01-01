@@ -180,9 +180,10 @@ def reconstruct_mps(cores) -> np.ndarray:
 
 
 def right_environments(cores):
-    env = [None] * (N + 1)
-    env[N] = np.ones((1, 1), dtype=np.complex128)
-    for site in range(N - 1, -1, -1):
+    n_sites = len(cores)
+    env = [None] * (n_sites + 1)
+    env[n_sites] = np.ones((1, 1), dtype=np.complex128)
+    for site in range(n_sites - 1, -1, -1):
         core = cores[site]
         current = np.zeros((core.shape[0], core.shape[0]), dtype=np.complex128)
         for bit in (0, 1):
@@ -202,7 +203,7 @@ def sample_mps(cores, count: int, seed: int) -> list[str]:
         for site, core in enumerate(cores):
             candidates = [prefix @ core[:, bit, :] for bit in (0, 1)]
             weights = [
-                float(np.real(v.conj() @ env[site + 1] @ v))
+                float(np.real(v @ env[site + 1] @ v.conj()))
                 for v in candidates
             ]
             weights = np.maximum(weights, 0.0)
