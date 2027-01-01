@@ -1,0 +1,14 @@
+{
+  "track": "B",
+  "mode": "regeneration_in_ci",
+  "branch": "feat/iqp-track-b-regenerate-n29-39-49-20270101",
+  "base": "main",
+  "pr16": {"head": "a2a44fb", "touch": false, "zazo_lane": "verify_only", "status": "not_green_3_of_7"},
+  "entries": [
+    {"n": 29, "exact_treewidth": 28},
+    {"n": 39, "exact_treewidth": 38},
+    {"n": 49, "exact_treewidth": 48}
+  ],
+  "generator": "track-b-regenerate-validate.py deterministic cubic-v1 seeds, density_ppm=2500, core_size=26",
+  "merge_gate": "green exact head plus Zach authorization; PR16 not merged"
+}
