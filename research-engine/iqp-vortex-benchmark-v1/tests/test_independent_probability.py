@@ -167,5 +167,25 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
                             result["independent_probability_vector_sha256"])
         self.assertNotEqual(result["verdict"], "PASS")
 
+    def test_uniform_baseline_is_scored_against_ideal_distribution(self):
+        contract = gen.build_contract(4)
+        uniform = oracle.np.full(1 << 4, 1.0 / (1 << 4), dtype=oracle.np.float64)
+        rng = oracle.np.random.Generator(oracle.np.random.PCG64(20270101))
+        indices = rng.choice(1 << 4, size=oracle.REQUIRED_SAMPLES, p=uniform)
+        samples = [format(int(index), "04b") for index in indices]
+        receipt = make_sample_receipt(contract, samples, uniform)
+        receipt["sampler_kind"] = "uniform_baseline"
+        receipt["schema"] = "heavenzfire.iqp-vortex-uniform-sampler-receipt/1"
+        import hashlib
+        distribution_hash = "sha256:" + hashlib.sha256(uniform.astype("<f8").tobytes()).hexdigest()
+        receipt["probability_vector_sha256"] = distribution_hash
+        receipt["sampling_distribution_sha256"] = distribution_hash
+        rehash_receipt(receipt)
+        result = oracle.score_receipt(contract, receipt, bootstrap_resamples=100)
+        self.assertEqual(result["sampler_kind"], "uniform_baseline")
+        self.assertEqual(result["sampling_distribution_hash_status"],
+                         "sampler_receipt_only_not_independently_reconstructed")
+        self.assertNotEqual(result["verdict"], "PASS")
+
 if __name__ == "__main__":
     unittest.main()

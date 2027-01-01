@@ -53,6 +53,16 @@ jobs:
           --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json
           --sampler-receipt research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
           --out research-engine/iqp-vortex-benchmark-v1/independent-xeb-receipt.json
+      - name: Run uniform baseline and independently score XEB
+        run: |
+          python research-engine/iqp-vortex-benchmark-v1/uniform-sampler.py \
+            --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json \
+            --seed 20270101 --samples 10000 \
+            --out research-engine/iqp-vortex-benchmark-v1/uniform-sampler-receipt.json
+          python research-engine/iqp-vortex-benchmark-v1/independent-probability.py \
+            --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json \
+            --sampler-receipt research-engine/iqp-vortex-benchmark-v1/uniform-sampler-receipt.json \
+            --out research-engine/iqp-vortex-benchmark-v1/uniform-xeb-receipt.json --allow-nonpass
       - name: Run Build-1 MPS chi and ordering matrix with independent XEB scoring
         shell: bash
         run: |
@@ -81,5 +91,7 @@ jobs:
             research-engine/iqp-vortex-benchmark-v1/control-verification-receipt.json
             research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
             research-engine/iqp-vortex-benchmark-v1/independent-xeb-receipt.json
+            research-engine/iqp-vortex-benchmark-v1/uniform-sampler-receipt.json
+            research-engine/iqp-vortex-benchmark-v1/uniform-xeb-receipt.json
             research-engine/iqp-vortex-benchmark-v1/mps-results/*.json
           if-no-files-found: error

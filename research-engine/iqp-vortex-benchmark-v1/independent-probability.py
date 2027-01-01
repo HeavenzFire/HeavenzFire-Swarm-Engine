@@ -129,7 +129,8 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         raise ValueError("sampler receipt must be an object")
     if sampler_receipt.get("schema") not in {
         "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
-        "heavenzfire.iqp-vortex-mps-sampler-receipt/1"
+        "heavenzfire.iqp-vortex-mps-sampler-receipt/1",
+        "heavenzfire.iqp-vortex-uniform-sampler-receipt/1"
     }:
         raise ValueError("unknown sampler receipt schema")
     if sampler_receipt.get("circuit_sha256") != contract["circuit_sha256"]:
