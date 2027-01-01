@@ -3,7 +3,8 @@
 from __future__ import annotations
 import argparse,hashlib,itertools,json,math,unicodedata
 from pathlib import Path
-VERSION="hf-iqp-cubic-candidate-independent-verifier/1.0.1"\nGENERATOR_VERSION="hf-iqp-cubic-candidate-generator/1.0.1"
+VERSION="hf-iqp-cubic-candidate-independent-verifier/1.0.1"
+GENERATOR_VERSION="hf-iqp-cubic-candidate-generator/1.0.1"
 SEED="HEAVENZFIRE-IQP-CUBIC-ADVANTAGE-CANDIDATE-V1-20270101"; DOMAIN="HF-IQPCV1"
 CORE=tuple(range(26)); SIZES=(30,40,50); DENSITIES=(2500,3000,3500)
 
