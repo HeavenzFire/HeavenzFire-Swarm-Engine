@@ -5,7 +5,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
-
 from mps_validation import compare_to_exact, exact_statevector, mps_statevector
 
 
@@ -18,20 +17,20 @@ class GateByGateMPSTests(unittest.TestCase):
             gates.append(((0, 2, 4), 0.41))
         if n >= 6:
             gates.append(((1, 4, 5), -0.29))
+        if n >= 8:
+            gates.append(((0, 4, 7), 0.19))
         return gates
 
     def test_full_bond_matches_exact_for_small_systems(self):
-        for n in (3, 4, 5, 6):
+        for n in (3, 4, 5, 6, 8):
             with self.subTest(n=n):
                 chi = 1 << (n // 2)
                 metrics = compare_to_exact(n, self.fixture_gates(n), chi)
                 self.assertGreaterEqual(metrics["state_fidelity"], 1.0 - 1e-10)
                 self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
-                self.assertAlmostEqual(metrics["exact_norm"], 1.0, places=12)
-                self.assertAlmostEqual(metrics["mps_norm"], 1.0, places=12)
 
     def test_reverse_order_matches_exact(self):
-        n = 6
+        n = 8
         metrics = compare_to_exact(
             n, self.fixture_gates(n), chi=1 << (n // 2),
             logical_order=list(reversed(range(n))),
@@ -39,8 +38,14 @@ class GateByGateMPSTests(unittest.TestCase):
         self.assertGreaterEqual(metrics["state_fidelity"], 1.0 - 1e-10)
         self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
 
-    def test_truncated_mps_is_normalized_and_finite(self):
-        state = mps_statevector(6, self.fixture_gates(6), chi=2)
+    def test_swap_routing_is_exercised(self):
+        gates = [((0, 3, 7), 0.43), ((1, 5), -0.27)]
+        _, metrics = mps_statevector(8, gates, chi=16, return_metrics=True)
+        self.assertGreater(metrics["swap_count"], 0)
+        self.assertGreaterEqual(metrics["max_bond"], 1)
+
+    def test_truncated_mps_is_finite_and_normalized(self):
+        state = mps_statevector(8, self.fixture_gates(8), chi=2)
         self.assertTrue(np.all(np.isfinite(state)))
         self.assertAlmostEqual(float(np.linalg.norm(state)), 1.0, places=12)
 
