@@ -30,7 +30,7 @@ class IndependentHardContractTests(unittest.TestCase):
     def test_nested_cubic_terms_forbidden(self):
         c=base(); c["nested_cubic_terms"]=[{"outer":[0,1,2],"inner":[1,2]}]; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="nested_cubic_forbidden")["status"],"FAIL")
-    def test_treewidth_certificate_requires_valid_brute_force_bound(self):
+    def test_missing_nested_audit_abstains(self):\n        c=base(); c.pop("nested_cubic_terms"); c["contract_sha256"]=v.contract_digest(c)\n        self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="nested_cubic_forbidden")["status"],"ABSTAIN")\n    def test_treewidth_certificate_requires_valid_brute_force_bound(self):
         c=base(); c["treewidth_certificate"]={"connected_sets":[[0,1],[1,2]],"weights":[1,1]}; c["contract_sha256"]=v.contract_digest(c)
         self.assertEqual(next(x for x in v.verify(c)["checks"] if x["name"]=="treewidth_lower_bound")["status"],"FAIL")
     def test_anticoncentration_requires_measured_definition_and_raw_data(self):
