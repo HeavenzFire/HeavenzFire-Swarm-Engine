@@ -158,21 +158,26 @@ def verify_receipt(receipt, bundle, mps_receipt=None):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--contracts",required=True);p.add_argument("--receipt",required=True);p.add_argument("--ci-receipt",required=True)
     p.add_argument("--mps-receipt");p.add_argument("--mps-samples");a=p.parse_args()
-    bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
-    receipt=json.loads(Path(a.receipt).read_text(encoding="utf-8"))
-    mps_receipt=json.loads(Path(a.mps_receipt).read_text(encoding="utf-8")) if a.mps_receipt else None
-    mps_summary=None
-    if mps_receipt is not None:
-        if not a.mps_samples:raise ValueError("--mps-samples required with --mps-receipt")
-        mps_summary=mps_verifier_module().verify(mps_receipt,bundle,a.mps_samples)
-    count=verify_contracts(bundle);summary=verify_receipt(receipt,bundle,mps_receipt)
-    if mps_summary is not None:summary["mps_execution"]=mps_summary
-    ci={"schema":"heavenzfire.iqp-cubic-attacker-ci-receipt/1","verifier_version":VERSION,
-        "source_head":os.environ.get("GITHUB_SHA"),"workflow_run_id":os.environ.get("GITHUB_RUN_ID"),
-        "contract_matrix":"PASS","attacker_receipt_integrity":"PASS","spoofing_guard":"PASS",
-        "benchmark_verdict":"ABSTAIN","test_execution":"SEE_WORKFLOW_JOB_LOG",
-        "summary":summary}
-    ci["receipt_sha256"]=sha(ci)
-    Path(a.ci_receipt).write_bytes(canonical_bytes(ci))
-    print(json.dumps(ci,sort_keys=True))
+    try:
+        bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
+        receipt=json.loads(Path(a.receipt).read_text(encoding="utf-8"))
+        mps_receipt=json.loads(Path(a.mps_receipt).read_text(encoding="utf-8")) if a.mps_receipt else None
+        mps_summary=None
+        if mps_receipt is not None:
+            if not a.mps_samples:raise ValueError("--mps-samples required with --mps-receipt")
+            mps_summary=mps_verifier_module().verify(mps_receipt,bundle,a.mps_samples)
+        count=verify_contracts(bundle);summary=verify_receipt(receipt,bundle,mps_receipt)
+        if mps_summary is not None:summary["mps_execution"]=mps_summary
+        ci={"schema":"heavenzfire.iqp-cubic-attacker-ci-receipt/1","verifier_version":VERSION,
+            "source_head":os.environ.get("GITHUB_SHA"),"workflow_run_id":os.environ.get("GITHUB_RUN_ID"),
+            "contract_matrix":"PASS","attacker_receipt_integrity":"PASS","spoofing_guard":"PASS",
+            "benchmark_verdict":"ABSTAIN","test_execution":"SEE_WORKFLOW_JOB_LOG",
+            "summary":summary}
+        ci["receipt_sha256"]=sha(ci)
+        Path(a.ci_receipt).write_bytes(canonical_bytes(ci))
+        print(json.dumps(ci,sort_keys=True))
+    except (OSError,json.JSONDecodeError,KeyError,TypeError,ValueError) as exc:
+        print(json.dumps({"status":"FAIL","error_type":type(exc).__name__,"error":str(exc)[:500]}),file=sys.stderr)
+        raise SystemExit(2)
+
 if __name__=="__main__":main()
