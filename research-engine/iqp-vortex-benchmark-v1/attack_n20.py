@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Build-1 n=20 uniform and MPS chi-sweep attack.
+
+Important: the MPS arm is a TT-SVD compression/convergence attack seeded from the
+independently evaluated exact n=20 statevector. It is NOT an efficient end-to-end
+classical simulator and its runtime is not comparable to a physical sampler.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import platform
+import resource
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+CHI_VALUES = (64, 128, 256)
+N = 20
+SAMPLES = 10_000
+BOOTSTRAPS = 10_000
+BOOTSTRAP_SEED = "HF-IQPV1-XEB-CI-20261231"
+UNIFORM_SEED = 20270101
+MPS_SEED = 20270102
+WALL_CAP_SECONDS = 3600
+MEMORY_CAP_BYTES = 32 * 1024**3
+
+
+def load_generator():
+    path = ROOT / "vortex-generator.py"
+    spec = importlib.util.spec_from_file_location("hf_build1_generator", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def exact_ideal_probabilities(contract: dict) -> np.ndarray:
+    """Independent direct evaluation of p2(x), followed by an in-place FWHT."""
+    if contract.get("family") != "iqp_quadratic" or contract.get("n") != N:
+        raise ValueError("expected the frozen Build-1 quadratic n=20 contract")
+    size = 1 << N
+    indices = np.arange(size, dtype=np.uint32)
+    phase = np.zeros(size, dtype=np.float64)
+    scale = 2.0 * np.pi / 9.0
+    for item in contract["one_body_phase_k"]:
+        bit = (indices >> (N - 1 - item["index"])) & 1
+        phase += (scale * item["phase_k"]) * (1.0 - 2.0 * bit)
+    for item in contract["two_body_phase_k"]:
+        j, k = item["edge"]
+        bj = (indices >> (N - 1 - j)) & 1
+        bk = (indices >> (N - 1 - k)) & 1
+        phase += (scale * item["phase_k"]) * (1.0 - 2.0 * bj) * (1.0 - 2.0 * bk)
+    amplitudes = np.exp(1j * phase).astype(np.complex128)
+    stride = 1
+    while stride < size:
+        view = amplitudes.reshape(-1, 2 * stride)
+        left = view[:, :stride].copy()
+        right = view[:, stride:].copy()
+        view[:, :stride] = left + right
+        view[:, stride:] = left - right
+        stride *= 2
+    amplitudes /= size
+    probabilities = np.square(np.abs(amplitudes), dtype=np.float64)
+    total = float(probabilities.sum(dtype=np.float64))
+    if not np.isfinite(total) or abs(total - 1.0) > 2e-10:
+        raise ArithmeticError(f"ideal probability normalization failed: {total}")
+    return probabilities
+
+
+def tt_svd(amplitudes: np.ndarray, chi: int):
+    """Left-to-right open-boundary TT-SVD; returns cores and truncation ledger."""
+    tensor = amplitudes.reshape((2,) * N)
+    cores = []
+    left_dim = 1
+    discarded = []
+    for site in range(N - 1):
+        matrix = tensor.reshape(left_dim * 2, -1)
+        u, singular, vh = np.linalg.svd(matrix, full_matrices=False)
+        keep = min(chi, len(singular))
+        tail = singular[keep:]
+        discarded.append(float(np.dot(tail, tail)))
+        cores.append(u[:, :keep].reshape(left_dim, 2, keep))
+        tensor = singular[:keep, None] * vh[:keep, :]
+        left_dim = keep
+    cores.append(tensor.reshape(left_dim, 2, 1))
+    return cores, discarded
+
+
+def reconstruct_mps(cores) -> np.ndarray:
+    value = cores[0][0, :, :]
+    for core in cores[1:]:
+        value = np.tensordot(value, core, axes=([-1], [0]))
+    return value.reshape(-1)
+
+
+def right_environments(cores):
+    env = [None] * (N + 1)
+    env[N] = np.ones((1, 1), dtype=np.complex128)
+    for site in range(N - 1, -1, -1):
+        core = cores[site]
+        current = np.zeros((core.shape[0], core.shape[0]), dtype=np.complex128)
+        for bit in (0, 1):
+            a = core[:, bit, :]
+            current += a @ env[site + 1] @ a.conj().T
+        env[site] = current
+    return env
+
+
+def sample_mps(cores, count: int, seed: int) -> list[str]:
+    rng = np.random.default_rng(seed)
+    env = right_environments(cores)
+    samples = []
+    for _ in range(count):
+        prefix = np.ones(1, dtype=np.complex128)
+        bits = []
+        for site, core in enumerate(cores):
+            candidates = [prefix @ core[:, bit, :] for bit in (0, 1)]
+            weights = [
+                float(np.real(v.conj() @ env[site + 1] @ v))
+                for v in candidates
+            ]
+            weights = np.maximum(weights, 0.0)
+            denom = weights[0] + weights[1]
+            if not np.isfinite(denom) or denom <= 0:
+                raise ArithmeticError("MPS conditional probability is invalid")
+            p1 = weights[1] / denom
+            bit = int(rng.random() < p1)
+            bits.append(str(bit))
+            prefix = candidates[bit]
+        samples.append("".join(bits))
+    return samples
+
+
+def sample_uniform(count: int, seed: int) -> list[str]:
+    rng = np.random.default_rng(seed)
+    bits = rng.integers(0, 2, size=(count, N), dtype=np.uint8)
+    return ["".join(row.astype(str).tolist()) for row in bits]
+
+
+def score_samples(samples: list[str], ideal: np.ndarray):
+    indices = np.fromiter((int(s, 2) for s in samples), dtype=np.int64, count=len(samples))
+    values = ideal[indices]
+    xeb_values = (2**N) * values - 1.0
+    xeb = float(xeb_values.mean())
+    standard_error = float(xeb_values.std(ddof=1) / np.sqrt(len(xeb_values)))
+    seed = int.from_bytes(hashlib.sha256(BOOTSTRAP_SEED.encode()).digest()[:8], "big")
+    rng = np.random.default_rng(seed)
+    boot = np.empty(BOOTSTRAPS, dtype=np.float64)
+    batch = 64
+    for start in range(0, BOOTSTRAPS, batch):
+        stop = min(start + batch, BOOTSTRAPS)
+        draws = rng.integers(0, len(xeb_values), size=(stop - start, len(xeb_values)))
+        boot[start:stop] = xeb_values[draws].mean(axis=1)
+    low, high = np.quantile(boot, [0.025, 0.975], method="linear")
+    counts = np.bincount(indices, minlength=1 << N)
+    empirical = counts / len(samples)
+    tvd = float(0.5 * np.abs(empirical - ideal).sum(dtype=np.float64))
+    return {
+        "sample_count": len(samples),
+        "linear_xeb": xeb,
+        "linear_xeb_standard_error": standard_error,
+        "linear_xeb_95_percentile_bootstrap": [float(low), float(high)],
+        "tvd_empirical_vs_ideal": tvd,
+        "unique_samples": int(np.count_nonzero(counts)),
+        "duplicate_fraction": float(1.0 - np.count_nonzero(counts) / len(samples)),
+    }
+
+
+def sha256_file(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def rss_bytes() -> int:
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(value * (1024 if sys.platform != "darwin" else 1))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    start = time.monotonic()
+    contract = load_generator().build_contract(N)
+    ideal_start = time.monotonic()
+    ideal = exact_ideal_probabilities(contract)
+    ideal_seconds = time.monotonic() - ideal_start
+
+    arms = {}
+    uniform_start = time.monotonic()
+    uniform_samples = sample_uniform(SAMPLES, UNIFORM_SEED)
+    arms["uniform"] = {
+        "identity": "uniform-independent-bitstrings/1",
+        "seed": UNIFORM_SEED,
+        "score": score_samples(uniform_samples, ideal),
+        "wall_seconds": time.monotonic() - uniform_start,
+        "samples": uniform_samples,
+    }
+
+    exact_state = np.sqrt(ideal).astype(np.complex128)
+    # Preserve the actual complex phases of the state, not sqrt(probability).
+    # Re-evaluate the diagonal IQP phase before applying the same Walsh transform.
+    size = 1 << N
+    indices = np.arange(size, dtype=np.uint32)
+    phase = np.zeros(size, dtype=np.float64)
+    scale = 2.0 * np.pi / 9.0
+    for item in contract["one_body_phase_k"]:
+        b = (indices >> (N - 1 - item["index"])) & 1
+        phase += scale * item["phase_k"] * (1.0 - 2.0 * b)
+    for item in contract["two_body_phase_k"]:
+        j, k = item["edge"]
+        bj = (indices >> (N - 1 - j)) & 1
+        bk = (indices >> (N - 1 - k)) & 1
+        phase += scale * item["phase_k"] * (1.0 - 2.0 * bj) * (1.0 - 2.0 * bk)
+    exact_state = np.exp(1j * phase)
+    stride = 1
+    while stride < size:
+        view = exact_state.reshape(-1, 2 * stride)
+        left, right = view[:, :stride].copy(), view[:, stride:].copy()
+        view[:, :stride], view[:, stride:] = left + right, left - right
+        stride *= 2
+    exact_state /= size
+
+    mps_rows = []
+    for chi in CHI_VALUES:
+        arm_start = time.monotonic()
+        cores, discarded = tt_svd(exact_state, chi)
+        approx = reconstruct_mps(cores)
+        norm = float(np.vdot(approx, approx).real)
+        overlap = np.vdot(exact_state, approx)
+        fidelity = float(abs(overlap) ** 2 / norm) if norm else 0.0
+        approx_prob = np.square(np.abs(approx), dtype=np.float64) / norm
+        state_tvd = float(0.5 * np.abs(approx_prob - ideal).sum(dtype=np.float64))
+        samples = sample_mps(cores, SAMPLES, MPS_SEED + chi)
+        mps_rows.append({
+            "chi": chi,
+            "identity": "tt-svd-compressed-exact-n20-reference/1",
+            "construction": "open-boundary left-to-right TT-SVD; truncation to largest chi singular values",
+            "site_order": "qubit_0_most_significant_to_qubit_19",
+            "discarded_squared_singular_weight_per_bond": discarded,
+            "discarded_squared_singular_weight_sum": float(sum(discarded)),
+            "mps_norm_squared_before_sampling": norm,
+            "state_fidelity_to_exact_reference": fidelity,
+            "full_distribution_tvd_to_exact_reference": state_tvd,
+            "seed": MPS_SEED + chi,
+            "score": score_samples(samples, ideal),
+            "wall_seconds": time.monotonic() - arm_start,
+            "samples": samples,
+        })
+
+    for arm in arms.values():
+        arm["samples_sha256"] = "sha256:" + hashlib.sha256(
+            ("\n".join(arm["samples"]) + "\n").encode()
+        ).hexdigest()
+    for row in mps_rows:
+        row["samples_sha256"] = "sha256:" + hashlib.sha256(
+            ("\n".join(row["samples"]) + "\n").encode()
+        ).hexdigest()
+
+    elapsed = time.monotonic() - start
+    peak_rss = rss_bytes()
+    receipt = {
+        "schema": "heavenzfire.iqp-vortex-n20-attack-receipt/1",
+        "experiment_family": "iqp_quadratic",
+        "build": 1,
+        "n": N,
+        "contract": contract,
+        "contract_sha256": contract["circuit_sha256"],
+        "frozen_spec_commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
+        "build1_base_commit": "4a44b3501f3b5193ed83d4906c5ff920cae98af9",
+        "sample_target_per_arm": SAMPLES,
+        "attempts_per_arm": 1,
+        "exact_reference": {
+            "method": "direct f2 phase evaluation + Walsh-Hadamard transform",
+            "normalization": float(ideal.sum(dtype=np.float64)),
+            "wall_seconds": ideal_seconds,
+            "probability_count": int(ideal.size),
+        },
+        "uniform_arm": arms["uniform"],
+        "mps_arms": mps_rows,
+        "mps_interpretation": (
+            "This is a chi-convergence/compression attack initialized from the exact "
+            "n=20 reference statevector. It is not an independent efficient simulator; "
+            "do not compare its runtime to a physical sampler or claim classical hardness."
+        ),
+        "scoring": {
+            "linear_xeb": "2^n * mean(p_ideal(sample)) - 1",
+            "bootstrap_resamples": BOOTSTRAPS,
+            "bootstrap_seed": BOOTSTRAP_SEED,
+            "quality_gate": "point estimate > 0.01 and 95% CI lower endpoint > 0.01",
+            "n20_tvd_gate": "not specified by frozen SPEC; TVD is diagnostic only",
+        },
+        "resource_ledger": {
+            "platform": platform.platform(),
+            "python": sys.version,
+            "numpy": np.__version__,
+            "cpu_count_logical": os.cpu_count(),
+            "peak_rss_bytes_process": peak_rss,
+            "wall_seconds_total": elapsed,
+            "wall_cap_seconds_per_arm": WALL_CAP_SECONDS,
+            "memory_cap_bytes_per_arm": MEMORY_CAP_BYTES,
+            "memory_cap_enforced": False,
+            "energy_joules": None,
+            "energy_reason": "no validated physical meter/counter available in this runner",
+        },
+        "verdict": "ABSTAIN",
+        "verdict_reason": (
+            "Attacker arms and exact n=20 scoring are diagnostic only: no independent "
+            "sampler output exists in Build 1, no hardware-equivalence evidence exists, "
+            "and this MPS arm is derived from the exact reference statevector."
+        ),
+        "tests": "NOT_ATTESTED_BY_THIS_PROGRAM",
+    }
+    output = Path(args.out)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "verdict": receipt["verdict"],
+        "uniform_xeb": receipt["uniform_arm"]["score"]["linear_xeb"],
+        "mps": [{"chi": r["chi"], "fidelity": r["state_fidelity_to_exact_reference"],
+                 "tvd": r["full_distribution_tvd_to_exact_reference"],
+                 "xeb": r["score"]["linear_xeb"]} for r in mps_rows],
+        "wall_seconds_total": elapsed,
+        "peak_rss_bytes": peak_rss,
+        "receipt": str(output),
+    }, sort_keys=True))
+    if elapsed > WALL_CAP_SECONDS * (1 + len(CHI_VALUES)) or peak_rss > MEMORY_CAP_BYTES:
+        raise SystemExit("resource cap exceeded; receipt retained as ABSTAIN")
+
+
+if __name__ == "__main__":
+    main()
