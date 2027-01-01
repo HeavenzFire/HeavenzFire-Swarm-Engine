@@ -21,9 +21,11 @@ jobs:
         run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_attack_n20.py' -v
       - name: Run uniform and MPS chi sweep
         run: python research-engine/iqp-vortex-benchmark-v1/attack_n20.py --out artifacts/n20-attack-receipt.json
+      - name: Independently verify attacker receipt
+        run: python research-engine/iqp-vortex-benchmark-v1/verify_attack_n20.py --receipt artifacts/n20-attack-receipt.json --out artifacts/n20-independent-receipt.json
       - name: Upload raw receipt
         uses: actions/upload-artifact@v4
         with:
           name: iqp-vortex-build1-n20-attack
-          path: artifacts/n20-attack-receipt.json
+          path: artifacts/n20-*-receipt.json
           if-no-files-found: error
