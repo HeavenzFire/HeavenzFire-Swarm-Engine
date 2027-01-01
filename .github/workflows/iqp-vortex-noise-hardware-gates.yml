@@ -7,7 +7,7 @@ on:
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py"
       - "research-engine/iqp-vortex-benchmark-v1/tests/test_noise_hardware_budget_gate.py"
-      - ".github/workflows/iqp-vortex-noise-hardware-gates.yml"
+      - ".github/workflows/iqp-vortex-noise-hardware-gates.yml"\n      - "research-engine/iqp-vortex-benchmark-v1/NOISE-HARDWARE-BUDGET-GATES.md"
 
 permissions:
   contents: read
