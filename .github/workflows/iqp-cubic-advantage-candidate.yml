@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - "feat/iqp-cubic-advantage-candidate-v1-*"
+      - "fix/iqp-cubic-hard-contract-verifier-20270101"
+    paths:
+      - "research-engine/iqp-cubic-advantage-candidate-v1/**"
+      - ".github/workflows/iqp-cubic-advantage-candidate.yml"
+  pull_request:
+    branches:
+      - main
     paths:
       - "research-engine/iqp-cubic-advantage-candidate-v1/**"
       - ".github/workflows/iqp-cubic-advantage-candidate.yml"
@@ -33,7 +40,21 @@ jobs:
             --contracts cubic-candidate-contracts.json --receipt cubic-candidate-receipt.json
       - name: Assert incomplete evidence remains ABSTAIN
         run: |
-          python -c "import json; r=json.load(open('cubic-candidate-receipt.json')); assert r['verdict']=='ABSTAIN'; assert r['classical_screening']['mps_chi_4096']=='NOT_RUN'"
+          python - <<'PY'
+          import json
+          r=json.load(open("cubic-candidate-receipt.json", encoding="utf-8"))
+          assert r["verdict"] == "ABSTAIN"
+          assert len(r["circuits"]) == 9
+          expected = {30:29, 40:39, 50:49}
+          for row in r["circuits"]:
+              assert row["status"] == "PASS", row
+              assert row["exact_treewidth"] == expected[row["n"]], row
+              assert row["treewidth_lower_bound"] == row["treewidth_upper_bound"] == row["exact_treewidth"]
+          assert r["classical_screening"]["mps_chi_4096"] == "NOT_RUN"
+          assert r["classical_screening"]["tensor_network"] == "NOT_RUN"
+          assert r["classical_screening"]["pauli_path"] == "NOT_RUN"
+          print("STRUCTURE: 9/9 PASS; overall experimental verdict: ABSTAIN (correctly fail-closed)")
+          PY
       - name: Upload generated contracts and receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
