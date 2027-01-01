@@ -27,7 +27,7 @@ def load_independent_contract_verifier():
     return module
 
 
-def independent_probabilities(contract):
+def independent_statevector(contract):
     if contract.get("family") != "iqp_quadratic" or contract.get("n") != N:
         raise ValueError("receipt does not contain the frozen quadratic n=20 circuit")
     z = np.arange(1 << N, dtype=np.uint32)
@@ -54,7 +54,7 @@ def independent_probabilities(contract):
     total = float(probabilities.sum(dtype=np.float64))
     if not np.isfinite(total) or abs(total - 1.0) > 2e-10:
         raise ArithmeticError(f"independent probability normalization failed: {total}")
-    return probabilities
+    return amplitudes
 
 
 def sample_hash(samples):
@@ -84,7 +84,8 @@ def verify_receipt(receipt):
         raise ValueError("wrong experiment family or size")
     if receipt.get("contract_sha256") != receipt["contract"].get("circuit_sha256"):
         raise ValueError("contract hash reference mismatch")
-    ideal = independent_probabilities(receipt["contract"])
+    exact_state = independent_statevector(receipt["contract"])
+    ideal = np.abs(exact_state) ** 2
     checks = {}
     arms = [("uniform", receipt["uniform_arm"])] + [
         (f"mps_chi_{row['chi']}", row) for row in receipt["mps_arms"]
@@ -100,6 +101,50 @@ def verify_receipt(receipt):
         if abs(computed["tvd_recomputed"] - reported["tvd_empirical_vs_ideal"]) > 1e-12:
             raise ValueError(f"{name}: TVD mismatch")
         checks[name] = {k: v for k, v in computed.items() if k != "samples_sha256_recomputed"}
+        if name.startswith("mps_chi_"):
+            chi = int(arm["chi"])
+            cores = []
+            for item in arm["mps_core_tensors"]:
+                real = np.asarray(item["real"], dtype=np.float64)
+                imag = np.asarray(item["imag"], dtype=np.float64)
+                core = real + 1j * imag
+                if list(core.shape) != item["shape"]:
+                    raise ValueError(f"{name}: tensor shape metadata mismatch")
+                cores.append(core)
+            if not cores or cores[0].shape[0] != 1 or cores[-1].shape[2] != 1:
+                raise ValueError(f"{name}: invalid open-boundary MPS")
+            for left, right in zip(cores, cores[1:]):
+                if left.shape[2] != right.shape[0]:
+                    raise ValueError(f"{name}: adjacent MPS bond mismatch")
+            if max(core.shape[2] for core in cores) > chi:
+                raise ValueError(f"{name}: bond dimension exceeds chi")
+            state = cores[0][0, :, :]
+            for core in cores[1:]:
+                state = np.tensordot(state, core, axes=([-1], [0]))
+            state = state.reshape(-1)
+            norm = float(np.vdot(state, state).real)
+            overlap = np.vdot(exact_state, state)
+            fidelity = float(abs(overlap) ** 2 / norm) if norm else 0.0
+            approx_prob = np.abs(state) ** 2 / norm
+            state_tvd = float(0.5 * np.abs(approx_prob - ideal).sum(dtype=np.float64))
+            ledger = arm["gate_ledger"]
+            lost = [float(row["discarded_squared_singular_weight"]) for row in ledger]
+            if any(not np.isfinite(x) or x < 0 for x in lost):
+                raise ValueError(f"{name}: invalid discarded-weight ledger")
+            discarded_sum = float(sum(lost))
+            if abs(discarded_sum - arm["discarded_squared_singular_weight_sum"]) > 1e-10:
+                raise ValueError(f"{name}: discarded-weight total mismatch")
+            if abs(fidelity - arm["state_fidelity_to_exact_reference"]) > 1e-9:
+                raise ValueError(f"{name}: state fidelity mismatch")
+            if abs(state_tvd - arm["full_distribution_tvd_to_exact_reference"]) > 1e-9:
+                raise ValueError(f"{name}: state TVD mismatch")
+            checks[name].update({
+                "mps_tensor_reconstruction": "PASS",
+                "max_bond_dimension": max(core.shape[2] for core in cores),
+                "state_fidelity_recomputed": fidelity,
+                "full_distribution_tvd_recomputed": state_tvd,
+                "discarded_squared_singular_weight_sum_recomputed": discarded_sum,
+            })
     return {
         "schema": "heavenzfire.iqp-vortex-n20-independent-receipt/1",
         "experiment_family": "iqp_quadratic",
@@ -109,14 +154,14 @@ def verify_receipt(receipt):
         "independently_recomputed_arms": checks,
         "contract_independent_verifier": "PASS",
         "sample_hash_xeb_tvd_recomputation": "PASS",
-        "mps_tensor_convergence_recomputed": "NOT_VERIFIABLE_TENSOR_ARTIFACTS_NOT_INCLUDED",
+        "mps_tensor_convergence_recomputed": "PASS_TENSOR_RECONSTRUCTION_AND_DISCARDED_WEIGHT_RECONCILED",
         "sampler_comparison": "ABSTAIN_NO_BUILD1_SAMPLER_OUTPUT",
         "hardware_equivalence": "ABSTAIN_NOT_ESTABLISHED",
         "overall_verdict": "ABSTAIN",
         "reason": (
-            "The sample and score fields independently verify, but the receipt contains "
-            "no independent sampler output, no MPS core tensors for independent "
-            "reconstruction, and no hardware-equivalence evidence."
+            "The contract, MPS tensors, discarded-weight ledgers, samples, and scores "
+            "independently verify. Overall comparison remains ABSTAIN because Build 1 "
+            "has no sampler output and hardware equivalence is not established."
         ),
     }
 
