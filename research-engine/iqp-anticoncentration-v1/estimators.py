@@ -66,6 +66,8 @@ def exact_anticoncentration(probabilities: Sequence[float]) -> Estimate:
 def collision_anticoncentration(
     n_qubits: int,
     samples: Iterable[str],
+    *,
+    iid_attested: bool = False,
 ) -> Estimate:
     """Compute the SPEC's unbiased IID collision estimator.
 
@@ -74,6 +76,8 @@ def collision_anticoncentration(
     The caller/receipt must establish IID provenance independently.
     No confidence interval or tolerance is invented by this estimator.
     """
+    if not iid_attested:
+        raise InputError("IID provenance must be independently attested")
     if isinstance(n_qubits, bool) or not isinstance(n_qubits, int) or n_qubits < 1:
         raise InputError("n_qubits must be a positive integer")
     values = tuple(samples)
