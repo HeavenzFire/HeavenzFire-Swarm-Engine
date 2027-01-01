@@ -1,4 +1,4 @@
-name: IQP cubic stabilizer and spoofing audit
+name: IQP cubic stabilizer, MPS and spoofing audit
 
 on:
   pull_request:
@@ -13,6 +13,7 @@ on:
       - main
       - "audit/iqp-cubic-stabilizer-spoofing-*"
       - "fix/iqp-cubic-stabilizer-spoofing-*"
+      - "feat/iqp-vortex-mps-chi-sweep-*"
     paths:
       - "research-engine/iqp-cubic-advantage-candidate-v1/**"
       - "research-engine/iqp-cubic-stabilizer-spoofing-v1/**"
@@ -25,33 +26,49 @@ permissions:
 jobs:
   independent-attacker-receipt:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+      - name: Install pinned MPS numerical dependency
+        run: python -m pip install --disable-pip-version-check -r research-engine/iqp-cubic-stabilizer-spoofing-v1/requirements-mps.txt
       - name: Generate frozen cubic candidate contracts
         run: |
           python research-engine/iqp-cubic-advantage-candidate-v1/cubic-generator.py \
             --out /tmp/cubic-contracts.json --receipt /tmp/cubic-generator-receipt.json
-      - name: Run attacker and spoofing guard tests
+      - name: Run independent contract, stabilizer, MPS and tamper tests
         run: python -m unittest discover -s research-engine/iqp-cubic-stabilizer-spoofing-v1/tests -v
-      - name: Emit explicit NOT RUN attacker ledger and verify independently
+      - name: Execute deterministic MPS chi sweep on n30/n40/n50
+        run: |
+          python research-engine/iqp-cubic-stabilizer-spoofing-v1/mps-sweep.py \
+            --contracts /tmp/cubic-contracts.json --out /tmp/mps-receipt.json \
+            --out-dir /tmp/mps-output --sizes 30,40,50 --density-bp 2500 --samples 10000
+      - name: Emit linked attacker ledger and independently verify raw MPS outputs
         run: |
           python research-engine/iqp-cubic-stabilizer-spoofing-v1/attack-screen.py \
-            --contracts /tmp/cubic-contracts.json --out /tmp/attacker-receipt.json
+            --contracts /tmp/cubic-contracts.json --out /tmp/attacker-receipt.json \
+            --mps-receipt /tmp/mps-receipt.json
           python research-engine/iqp-cubic-stabilizer-spoofing-v1/independent-verifier.py \
             --contracts /tmp/cubic-contracts.json --receipt /tmp/attacker-receipt.json \
+            --mps-receipt /tmp/mps-receipt.json --mps-samples /tmp/mps-output \
             --ci-receipt /tmp/ci-receipt.json
-      - name: Assert CI integrity PASS never promotes benchmark verdict
+      - name: Assert execution evidence does not promote benchmark verdict
         run: |
-          python -c "import json; r=json.load(open('/tmp/ci-receipt.json')); assert r['contract_matrix']=='PASS' and r['attacker_receipt_integrity']=='PASS' and r['benchmark_verdict']=='ABSTAIN'"
-      - name: Upload CI receipt and honest NOT RUN ledger
+          python -c "import json; r=json.load(open('/tmp/ci-receipt.json')); assert r['contract_matrix']=='PASS' and r['attacker_receipt_integrity']=='PASS' and r['benchmark_verdict']=='ABSTAIN' and r['summary']['mps_execution']['mps_attempts_executed'] > 0"
+      - name: Upload candidate, raw MPS samples and independently verified receipts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: iqp-cubic-stabilizer-spoofing-ci-receipt
+          name: iqp-cubic-mps-chi-sweep-receipts
           path: |
+            /tmp/cubic-contracts.json
+            /tmp/mps-output/*
+            /tmp/mps-receipt.json
             /tmp/attacker-receipt.json
             /tmp/ci-receipt.json
           if-no-files-found: error
