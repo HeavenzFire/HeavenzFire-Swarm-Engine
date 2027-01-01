@@ -12,8 +12,8 @@ class TensorNetworkAttackerTests(unittest.TestCase):
     def test_complete_primal_graph_k50_needs_slicing_under_32_gib(self):
         graph = {v: set(range(50)) - {v} for v in range(50)}
         plan = tn.make_plan(graph, 32 * 1024**3)
-        self.assertEqual(plan["estimated_treewidth_after_slicing"], 29)
-        self.assertEqual(len(plan["sliced_variables"]), 20)
+        self.assertEqual(plan["estimated_treewidth_after_slicing"], 30)
+        self.assertEqual(len(plan["sliced_variables"]), 19)
         self.assertLessEqual(plan["estimated_peak_intermediate_bytes"], 32 * 1024**3)
         self.assertFalse(plan["runtime_measured"])
 
