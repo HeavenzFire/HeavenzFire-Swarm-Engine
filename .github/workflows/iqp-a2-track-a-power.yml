@@ -1,0 +1,19 @@
+name: iqp-a2-track-a-power
+on:
+  push:
+    branches: [feat/iqp-a2-track-a-prereg-power-20270101]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a2-track-a-power:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python research-engine/iqp-cubic-advantage-candidate-v1/a2-track-a-power-validate.py
