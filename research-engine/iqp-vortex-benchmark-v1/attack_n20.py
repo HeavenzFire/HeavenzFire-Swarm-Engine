@@ -113,14 +113,17 @@ def right_environments(cores):
 
 def sample_mps(cores, count: int, seed: int) -> list[str]:
     rng = np.random.default_rng(seed)
+    env = right_environments(cores)
     samples = []
     for _ in range(count):
         prefix = np.ones(1, dtype=np.complex128)
         bits = []
         for site, core in enumerate(cores):
             candidates = [prefix @ core[:, bit, :] for bit in (0, 1)]
-            # Right-canonical suffix makes the right environment identity.
-            weights = [float(np.vdot(v, v).real) for v in candidates]
+            weights = [
+                float(np.real(v.conj() @ env[site + 1] @ v))
+                for v in candidates
+            ]
             weights = np.maximum(weights, 0.0)
             denom = weights[0] + weights[1]
             if not np.isfinite(denom) or denom <= 0:
