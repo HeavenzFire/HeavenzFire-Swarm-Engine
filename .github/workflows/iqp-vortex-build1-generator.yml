@@ -5,6 +5,7 @@ on:
     branches:
       - "feat/iqp-vortex-build1-generator-*"
       - "feat/iqp-vortex-tests-receipt-*"
+      - "feat/iqp-vortex-xeb-tvd-*"
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/**"
       - ".github/workflows/iqp-vortex-build1-generator.yml"
