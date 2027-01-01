@@ -191,7 +191,7 @@ class XebTvdMetricTests(unittest.TestCase):
         import json
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            sample_raw = b"0\\n1\\n"
+            sample_raw = b"0\n1\n"
             (root / "replicate.samples.txt").write_bytes(sample_raw)
             receipt = {
                 "schema": "heavenzfire.iqp-xeb-tvd-replicate-receipt/1",
@@ -200,7 +200,7 @@ class XebTvdMetricTests(unittest.TestCase):
                 "samples_file": "replicate.samples.txt",
                 "samples_sha256": "sha256:" + hashlib.sha256(sample_raw).hexdigest()
             }
-            receipt_raw = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode() + b"\\n"
+            receipt_raw = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             (root / "replicate.receipt.json").write_bytes(receipt_raw)
             source_manifest = {
                 "algorithm": "test-algorithm", "version": "test/1",
@@ -222,9 +222,9 @@ class XebTvdMetricTests(unittest.TestCase):
         import json
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            sample_raw = b"0\\n1\\n"
+            sample_raw = b"0\n1\n"
             (root / "replicate.samples.txt").write_bytes(sample_raw)
-            receipt_raw = b"{}\\n"
+            receipt_raw = b"{}\n"
             (root / "replicate.receipt.json").write_bytes(receipt_raw)
             source_manifest = {
                 "algorithm": "test-algorithm", "version": "test/1",
