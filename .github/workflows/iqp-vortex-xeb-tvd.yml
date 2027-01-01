@@ -1,0 +1,62 @@
+name: IQP Vortex XEB TVD n20 integration experiment
+
+on:
+  push:
+    branches:
+      - "feat/iqp-vortex-xeb-tvd-*"
+    paths:
+      - "research-engine/iqp-vortex-benchmark-v1/**"
+      - ".github/workflows/iqp-vortex-xeb-tvd.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  xeb-tvd-n20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned numerical dependency
+        run: python -m pip install --disable-pip-version-check --no-deps numpy==2.2.2
+      - name: Fetch pinned sampler and MPS source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin 70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7
+          git fetch --no-tags origin 7e1b18d5fd4277ae595f08c8db8259f21f96989c
+          mkdir -p /tmp/iqp-sources
+          git show 70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7:research-engine/iqp-vortex-benchmark-v1/sampler_exact.py > /tmp/iqp-sources/sampler_exact.py
+          git show 70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7:research-engine/iqp-vortex-benchmark-v1/iqp-circuit.py > /tmp/iqp-sources/iqp-circuit.py
+          git show 7e1b18d5fd4277ae595f08c8db8259f21f96989c:research-engine/iqp-vortex-benchmark-v1/attack_n20.py > /tmp/iqp-sources/attack_n20.py
+          cp research-engine/iqp-vortex-benchmark-v1/vortex-generator.py /tmp/iqp-sources/vortex-generator.py
+      - name: Run XEB/TVD unit suite
+        run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_xeb_tvd_metrics.py' -v
+      - name: Generate 20 independent 50k replicates for each source
+        run: |
+          python research-engine/iqp-vortex-benchmark-v1/xeb-tvd-generate-streams.py --source-dir /tmp/iqp-sources --out artifacts/xeb-tvd
+      - name: Evaluate XEB and TVD and preserve ABSTAIN receipts
+        shell: bash
+        run: |
+          set +e
+          python research-engine/iqp-vortex-benchmark-v1/xeb-tvd-evaluator.py \
+            --probabilities artifacts/xeb-tvd/ideal-probabilities.f64le \
+            --contract-file artifacts/xeb-tvd/circuit-contract.json \
+            --iqp-samples artifacts/xeb-tvd/iqp_sampler.samples.txt \
+            --uniform-samples artifacts/xeb-tvd/uniform_attacker.samples.txt \
+            --mps-samples artifacts/xeb-tvd/mps_attacker.samples.txt \
+            --run-manifest artifacts/xeb-tvd/run-manifest.json \
+            --receipt artifacts/xeb-tvd/xeb-tvd-receipt.json
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+          echo "Evaluator exit $code (2 means recorded ABSTAIN; not a workflow failure)."
+      - name: Upload all streams, replicate receipts, manifest, and evaluator receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: iqp-vortex-xeb-tvd-n20-streams-and-receipt
+          path: artifacts/xeb-tvd/**
+          if-no-files-found: error
