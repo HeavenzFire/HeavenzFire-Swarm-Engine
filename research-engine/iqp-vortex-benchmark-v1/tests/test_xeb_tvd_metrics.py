@@ -186,5 +186,62 @@ class XebTvdMetricTests(unittest.TestCase):
                 self.assertEqual(xeb.read_samples(path), [0, 1, 3])
 
 
+    def test_replicate_provenance_cross_checks_receipt_and_sample_bytes(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sample_raw = b"0\\n1\\n"
+            (root / "replicate.samples.txt").write_bytes(sample_raw)
+            receipt = {
+                "schema": "heavenzfire.iqp-xeb-tvd-replicate-receipt/1",
+                "source": "iqp_sampler", "algorithm": "test-algorithm",
+                "version": "test/1", "seed_u64": 7, "sample_count": 2,
+                "samples_file": "replicate.samples.txt",
+                "samples_sha256": "sha256:" + hashlib.sha256(sample_raw).hexdigest()
+            }
+            receipt_raw = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode() + b"\\n"
+            (root / "replicate.receipt.json").write_bytes(receipt_raw)
+            source_manifest = {
+                "algorithm": "test-algorithm", "version": "test/1",
+                "replicates": [{
+                    "seed_u64": 7, "receipt_file": "replicate.receipt.json",
+                    "receipt_sha256": "sha256:" + hashlib.sha256(receipt_raw).hexdigest(),
+                    "sample_count": 2, "samples_file": "replicate.samples.txt",
+                    "samples_sha256": "sha256:" + hashlib.sha256(sample_raw).hexdigest()
+                }]
+            }
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text("{}", encoding="utf-8")
+            with patch.multiple(xeb, BATCHES=1, BATCH_SIZE=2, DIMENSION=4):
+                xeb.verify_replicate_provenance(manifest_path, "iqp_sampler",
+                                                  source_manifest, sample_raw)
+
+    def test_replicate_provenance_rejects_receipt_hash_mutation(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sample_raw = b"0\\n1\\n"
+            (root / "replicate.samples.txt").write_bytes(sample_raw)
+            receipt_raw = b"{}\\n"
+            (root / "replicate.receipt.json").write_bytes(receipt_raw)
+            source_manifest = {
+                "algorithm": "test-algorithm", "version": "test/1",
+                "replicates": [{
+                    "seed_u64": 7, "receipt_file": "replicate.receipt.json",
+                    "receipt_sha256": "sha256:" + "0" * 64,
+                    "sample_count": 2, "samples_file": "replicate.samples.txt",
+                    "samples_sha256": "sha256:" + hashlib.sha256(sample_raw).hexdigest()
+                }]
+            }
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text("{}", encoding="utf-8")
+            with patch.multiple(xeb, BATCHES=1, BATCH_SIZE=2, DIMENSION=4):
+                with self.assertRaisesRegex(ValueError, "receipt digest mismatch"):
+                    xeb.verify_replicate_provenance(manifest_path, "iqp_sampler",
+                                                      source_manifest, sample_raw)
+
+
 if __name__ == "__main__":
     unittest.main()
