@@ -96,5 +96,20 @@ class GateByGateMPSTests(unittest.TestCase):
         self.assertTrue(np.isfinite(metrics["pre_normalization_norm_deviation"]))
 
 
+    def test_deliberately_lossy_fixture_exposes_pre_normalization_norm_drift(self):
+        gates = [
+            ((0, 1, 2), 1.137),
+            ((0, 1, 3), -0.913),
+            ((0, 2, 4), 0.771),
+            ((1, 3, 5), -1.219),
+        ]
+        _, metrics = mps_statevector(6, gates, chi=1, return_metrics=True)
+        self.assertGreater(metrics["truncation_count"], 0)
+        self.assertGreater(metrics["raw_discarded_squared_weight_sum"], 1e-8)
+        self.assertLess(metrics["norm_before_normalization"], 1.0 - 1e-8)
+        self.assertGreater(metrics["pre_normalization_norm_deviation"], 1e-8)
+
+
+
 if __name__ == "__main__":
     unittest.main()
