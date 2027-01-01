@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Independent Build-1 contract regeneration and receipt writer; no generator imports."""
+"""Independent Build-1 contract regeneration, test execution, and receipt writer; no generator imports."""
 from __future__ import annotations
 import argparse
 import copy
 import hashlib
 import json
+import re
+import subprocess
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -12,7 +15,11 @@ SEED = "HEAVENZFIRE-IQP-VORTEX-BENCHMARK-V1-20261231"
 SIZES = [4, 6, 8, 10, 12, 20, 30, 40, 50]
 LABELS = [1, 2, 4, 8, 7, 5, 3, 6]
 MATERIAL_LABELS = {1, 2, 4, 8, 7, 5}
-VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.1"
+VERIFY_VERSION = "hf-iqp-independent-regenerator/1.1.0"
+TEST_COMMAND = [
+    sys.executable, "-m", "unittest", "discover",
+    "-s", "research-engine/iqp-vortex-benchmark-v1/tests", "-v"
+]
 
 
 def canonical(value):
@@ -23,10 +30,13 @@ def canonical(value):
             raise ValueError("non-NFC string")
         if isinstance(x, dict):
             for key, val in x.items():
-                if not isinstance(key, str): raise ValueError("non-string key")
-                walk(key); walk(val)
+                if not isinstance(key, str):
+                    raise ValueError("non-string key")
+                walk(key)
+                walk(val)
         elif isinstance(x, list):
-            for val in x: walk(val)
+            for val in x:
+                walk(val)
         elif x is not None and not isinstance(x, (str, int, bool)):
             raise ValueError("unsupported JSON type")
     walk(value)
@@ -132,6 +142,7 @@ def verify_bundle(bundle):
                 "two_body_phase_k": circuit["two_body_phase_k"],
                 "edge_count": len(circuit["edges"]),
                 "canonical_bytes_sha256": digest(raw),
+                "canonical_byte_length": len(raw),
                 "circuit_sha256": circuit["circuit_sha256"],
                 "byte_identical": True
             })
@@ -140,17 +151,66 @@ def verify_bundle(bundle):
     return rows, discrepancies
 
 
+def parse_test_result(returncode, output):
+    match = re.search(r"Ran (\d+) tests? in ", output)
+    count = int(match.group(1)) if match else None
+    if count is None or count < 1:
+        status = "ABSTAIN"
+    elif returncode != 0:
+        status = "FAIL"
+    elif re.search(r"(?m)^OK$", output):
+        status = "PASS"
+    else:
+        status = "ABSTAIN"
+    return {
+        "status": status,
+        "exit_code": returncode,
+        "test_count": count,
+        "output_sha256": digest(output.encode("utf-8"))
+    }
+
+
+def execute_test_suite(repo_root):
+    try:
+        result = subprocess.run(
+            TEST_COMMAND, cwd=repo_root, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", check=False
+        )
+    except OSError as exc:
+        return {
+            "status": "NOT_RUN",
+            "command": TEST_COMMAND,
+            "exit_code": None,
+            "test_count": None,
+            "output_sha256": None,
+            "error": f"{type(exc).__name__}: {exc}"
+        }
+    output = result.stdout + result.stderr
+    evidence = parse_test_result(result.returncode, output)
+    evidence["command"] = TEST_COMMAND
+    return evidence
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--contract", required=True)
     p.add_argument("--receipt", required=True)
-    p.add_argument("--tests-passed", action="store_true")
     args = p.parse_args()
-    bundle = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    repo_root = Path(__file__).resolve().parents[2]
+    bundle_path = Path(args.contract)
+    if not bundle_path.is_absolute():
+        bundle_path = repo_root / bundle_path
+    bundle_bytes = bundle_path.read_bytes()
+    bundle = json.loads(bundle_bytes.decode("utf-8"))
     rows, discrepancies = verify_bundle(bundle)
     all_identical = len(rows) == len(SIZES) and not discrepancies
-    tests_ok = args.tests_passed
-    verdict = "PASS" if all_identical and tests_ok else ("FAIL" if discrepancies else "ABSTAIN")
+    tests = execute_test_suite(repo_root)
+    if discrepancies or tests["status"] == "FAIL":
+        verdict = "FAIL"
+    elif all_identical and tests["status"] == "PASS":
+        verdict = "PASS"
+    else:
+        verdict = "ABSTAIN"
     receipt = {
         "schema": "heavenzfire.iqp-vortex-generator-verification-receipt/1",
         "experiment_family": "iqp_quadratic",
@@ -159,26 +219,37 @@ def main():
         "sizes": SIZES,
         "generator_version": "hf-iqp-vortex-generator/1.0.0",
         "independent_verifier_version": VERIFY_VERSION,
-        "test_execution": {
-            "status": "PASS" if tests_ok else "NOT_RUN",
-            "command": "python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -v",
-            "test_count": 10 if tests_ok else None
+        "contract_bundle": {
+            "file": bundle_path.name,
+            "byte_length": len(bundle_bytes),
+            "sha256": digest(bundle_bytes)
         },
+        "test_execution": tests,
         "per_size": rows,
         "byte_identical_for_every_size": all_identical,
         "discrepancies": discrepancies,
         "verdict": verdict,
         "verdict_reason": (
-            "Independent regeneration is byte-identical for all nine frozen sizes and CI test suite passed."
+            "Independent regeneration is byte-identical for all nine frozen sizes and the verifier executed the test suite successfully."
             if verdict == "PASS" else
-            "A deterministic contract or hash mismatch was found." if verdict == "FAIL" else
-            "Independent regeneration passed, but required test execution was not attested."
+            "A deterministic contract mismatch or an executed test failure was found."
+            if verdict == "FAIL" else
+            "Required independent regeneration or directly executed test evidence is incomplete."
         )
     }
-    Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
-                                  encoding="utf-8")
-    print(json.dumps({"verdict": verdict, "sizes_verified": len(rows),
-                      "discrepancies": discrepancies}, sort_keys=True))
+    receipt_path = Path(args.receipt)
+    if not receipt_path.is_absolute():
+        receipt_path = repo_root / receipt_path
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
+    receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
+                            encoding="utf-8")
+    print(json.dumps({
+        "verdict": verdict,
+        "sizes_verified": len(rows),
+        "tests": tests["status"],
+        "test_count": tests["test_count"],
+        "discrepancies": discrepancies
+    }, sort_keys=True))
     if verdict != "PASS":
         raise SystemExit(1)
 
