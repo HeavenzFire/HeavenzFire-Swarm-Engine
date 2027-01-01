@@ -14,6 +14,7 @@ CHIS=(16,32,64,128,256,512,1024,2048,4096)
 WALL_CAP_SECONDS=3600
 MEMORY_CAP_BYTES=32*1024**3
 FLOP_PREFLIGHT_CAP=5_000_000_000_000
+TOTAL_FLOP_CAP=2_500_000_000_000
 SAMPLE_COUNT=10000
 SEED_DOMAIN="HF-IQP-MPS-CHI-SWEEP-V1"
 
@@ -177,14 +178,27 @@ def run_chi(circuit,chi,*,samples=SAMPLE_COUNT,out_dir="/tmp/mps-output"):
 def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp=2500,out_dir="/tmp/mps-output",samples=SAMPLE_COUNT):
     circuits=[c for c in bundle["circuits"] if c["n"] in sizes and c["density_target_basis_points"]==density_bp]
     rows=[]
-    for c in circuits:
-        attempts=[run_chi(c,chi,samples=samples,out_dir=out_dir) for chi in CHIS]
+    total_flops_used=0
+    for c in sorted(circuits,key=lambda x:x["n"]):
+        attempts=[]
+        for chi in CHIS:
+            flops,mem=preflight(c["n"],gate_count(c),chi)
+            if flops>FLOP_PREFLIGHT_CAP or mem>MEMORY_CAP_BYTES//4:
+                attempt={"chi":chi,"status":"ABSTAIN","reason":"deterministic preflight exceeds declared compute/memory budget",
+                    "estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
+            elif total_flops_used+flops>TOTAL_FLOP_CAP:
+                attempt={"chi":chi,"status":"ABSTAIN","reason":"deterministic preflight exceeds remaining sweep compute budget",
+                    "estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
+            else:
+                attempt=run_chi(c,chi,samples=samples,out_dir=out_dir)
+                if attempt["status"]=="EXECUTED":total_flops_used+=flops
+            attempts.append(attempt)
         rows.append({"n":c["n"],"density_target_basis_points":density_bp,"circuit_sha256":c["circuit_sha256"],
             "status":"PASS" if any(x["status"]=="EXECUTED" for x in attempts) else "ABSTAIN","attempts":attempts,
             "reference_comparison":"ABSTAIN","reference_reason":"complete exact 2^n probability/statevector reference is not budgeted for n>12"})
     receipt={"schema":"heavenzfire.iqp-cubic-mps-sweep/1","engine":"numpy-complex128-routed-two-site-SVD/1",
         "numpy_version":np.__version__,"python_version":platform.python_version(),"branch_head":head_sha,"workflow_run_id":run_id,
-        "resource_caps":{"wall_seconds":WALL_CAP_SECONDS,"host_ram_bytes":MEMORY_CAP_BYTES,"flop_preflight_cap":FLOP_PREFLIGHT_CAP},
+        "resource_caps":{"wall_seconds":WALL_CAP_SECONDS,"host_ram_bytes":MEMORY_CAP_BYTES,"flop_preflight_cap":FLOP_PREFLIGHT_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP},
         "chi_values":list(CHIS),"sample_count":samples,"circuits":rows,"benchmark_verdict":"ABSTAIN",
         "xeb_tvd":{"status":"UNAVAILABLE","reason":"no independently attested exact probabilities for n=30/40/50"},
         "receipt_sha256":None}
