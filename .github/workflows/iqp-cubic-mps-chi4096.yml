@@ -23,6 +23,21 @@ jobs:
         run: python research-engine/iqp-cubic-advantage-candidate-v1/independent-verifier.py --contracts .mps-ci/contracts.json --receipt .mps-ci/verifier-receipt.json
       - name: MPS kernel and ordering tests
         run: python -m unittest discover -s research-engine/iqp-cubic-advantage-candidate-v1/mps-attacker/tests -v
+      - name: Execute synthetic fixture chi sweep and save measurements
+        run: |
+          python - <<'PY'
+          import importlib.util, json
+          from pathlib import Path
+          p=Path('research-engine/iqp-cubic-advantage-candidate-v1/mps-chi4096-attacker.py')
+          spec=importlib.util.spec_from_file_location('mps_attacker',p)
+          m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+          terms=[{'vertices':[0,1,2],'phase_k':1}]
+          rows=[m.run_circuit(3,terms,{'1':0.17},chi,16,chi) for chi in m.CHI_VALUES]
+          Path('.mps-ci/fixture-chi-sweep.json').write_text(json.dumps({
+              'scope':'synthetic kernel fixture only; not candidate-circuit evidence',
+              'chi_values':m.CHI_VALUES,'results':rows,'verdict':'PASS_KERNEL_ONLY'
+          },sort_keys=True,indent=2)+'\\n')
+          PY
       - name: MPS candidate preflight — missing phase map must remain NOT RUN
         run: |
           python research-engine/iqp-cubic-advantage-candidate-v1/mps-chi4096-attacker.py --contracts .mps-ci/contracts.json --preflight-only --out .mps-ci/mps-receipt.json
@@ -33,7 +48,7 @@ jobs:
           import json, platform, sys
           ledger={'schema':'heavenzfire.iqp-mps-resource-ledger.v1','runner':'GitHub Actions ubuntu-latest',
                   'python':sys.version,'platform':platform.platform(),'numpy':'2.2.3',
-                  'ci_kernel_tests':'EXECUTED','candidate_mps_execution':'NOT RUN',
+                  'ci_kernel_tests':'EXECUTED','synthetic_fixture_chi_sweep':'EXECUTED_NOT_CANDIDATE_EVIDENCE','candidate_mps_execution':'NOT RUN',
                   'candidate_fidelity':'NOT RUN','candidate_tvd':'NOT RUN','candidate_xeb':'NOT RUN',
                   'target_device_resource_claim':'NOT MEASURED','verdict':'ABSTAIN'}
           with open('.mps-ci/mps-resource-ledger.json','w') as f: json.dump(ledger,f,sort_keys=True,indent=2)
