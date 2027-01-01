@@ -22,8 +22,10 @@ class GridMinorCertificateTests(unittest.TestCase):
         cert = {"schema": SCHEMA, "side": 3,
                 "branch_sets": [[i] for i in range(9)]}
         result = verify_grid_minor(vertices, adj, cert)
-        self.assertEqual(result["verdict"], "PASS")
+        self.assertEqual(result["verdict"], "ABSTAIN")
+        self.assertTrue(result["proof_valid"])
         self.assertEqual(result["lower_bound"], 3)
+        self.assertEqual(result["required_lower_bound"], 25)
 
     def test_missing_grid_edge_abstains(self):
         vertices, adj = grid_graph(3)
