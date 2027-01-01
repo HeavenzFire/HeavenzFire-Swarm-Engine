@@ -258,11 +258,11 @@ def main():
         payload = build_contract(args.single_n)
     else:
         payload = generate_bundle()
-    Path(args.out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\\n",
+    Path(args.out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
                               encoding="utf-8")
     if args.controls_out:
         Path(args.controls_out).write_text(
-            json.dumps(generate_control_bundle(), indent=2, sort_keys=True) + "\\n",
+            json.dumps(generate_control_bundle(), indent=2, sort_keys=True) + "\n",
             encoding="utf-8"
         )
 
