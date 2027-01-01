@@ -57,15 +57,16 @@ def _swap(tensors, order, site, chi):
 def _route(tensors, order, support, chi):
     selected = sorted(support, key=order.index)
     start = min(order.index(q) for q in selected)
-    swaps, loss = 0, 0.0
+    swaps, loss, max_bond = 0, 0.0, max((t.shape[2] for t in tensors[:-1]), default=1)
     for offset, logical in enumerate(selected):
         target = start + offset
         current = order.index(logical)
         while current > target:
             loss += _swap(tensors, order, current - 1, chi)
+            max_bond = max(max_bond, tensors[current - 1].shape[2])
             swaps += 1
             current -= 1
-    return start, swaps, loss
+    return start, swaps, loss, max_bond
 
 def _apply_local(tensors, start, width, theta, chi):
     block = tensors[start]
@@ -101,9 +102,10 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
     tensors = [np.ones((1, 2, 1), dtype=np.complex128) / np.sqrt(2.0) for _ in range(n)]
     swaps, discarded, max_bond = 0, 0.0, 1
     for support, theta in gates:
-        start, count, loss = _route(tensors, order, support, chi)
+        start, count, loss, route_bond = _route(tensors, order, support, chi)
         swaps += count
         discarded += loss
+        max_bond = max(max_bond, route_bond)
         discarded += _apply_local(tensors, start, len(support), theta, chi)
         max_bond = max(max_bond, max((t.shape[2] for t in tensors[:-1]), default=1))
     h = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / np.sqrt(2.0)
