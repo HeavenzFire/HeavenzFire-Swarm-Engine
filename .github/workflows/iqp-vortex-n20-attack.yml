@@ -1,5 +1,5 @@
 name: IQP Vortex Build 1 n20 attacker audit
-# Current revision uses direct circuit-to-MPS TEBD and an entangled n4 sampling cross-check.
+# Current revision independently reconstructs serialized MPS tensors and discarded-weight ledgers.
 # Explicit right-environment MPS sampler regression is included in the current branch head.
 on:
   push:
