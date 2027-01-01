@@ -62,7 +62,7 @@ A protocol PASS is not a general advantage claim. The TVD finite-sample bias war
 
 ## Receipt requirements
 
-The machine receipt records protocol ID, n/dimension, frozen contract digest, target-vector byte length/hash/normalization, each sample file name/hash/count, per-source XEB and TVD estimates/CIs, paired comparison CIs, exact sample and replicate counts, estimator definitions, and the verdict. The receipt is valid only when accompanied by the independently verified target-vector provenance and a manifest recording all 60 source/replicate seeds and software versions.
+The machine receipt records protocol ID, n/dimension, frozen contract bundle byte length/hash and the recomputed n=20 circuit identity, evaluator source hash, target-vector byte length/hash/normalization, run-manifest hash and source definitions, each sample file name/hash/count, per-source XEB and TVD estimates/CIs, paired comparison CIs, exact sample and replicate counts, estimator definitions, and the verdict. The receipt is valid only when accompanied by the independently verified target-vector provenance and a manifest recording all 60 source/replicate seeds and software versions.
 
 ## Current execution status
 
