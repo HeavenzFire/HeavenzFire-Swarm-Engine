@@ -37,4 +37,40 @@ class CandidateTests(unittest.TestCase):
  def test_contract_identity_and_density_are_deterministic(self):
   a=g.build(30,3000);b=g.build(30,3000)
   self.assertEqual(g.canonical_bytes(a),g.canonical_bytes(b));self.assertEqual(a["circuit_sha256"],b["circuit_sha256"])
+ def test_exact_treewidth_29_39_49_across_density_sweep(self):
+  expected={30:29,40:39,50:49}
+  for n,tw in expected.items():
+   for density in g.DENSITIES_BP:
+    result=v.verify(g.build(n,density))
+    self.assertEqual(result["status"],"PASS")
+    self.assertEqual(result["treewidth_lower_bound"],tw)
+    self.assertEqual(result["treewidth_upper_bound"],tw)
+    self.assertEqual(result["exact_treewidth"],tw)
+ def test_rejects_target_mutations(self):
+  mutations=[("cubic_density_min","0.24"),("treewidth_lower_bound_min",24),
+             ("delta","0.16"),("a","0.499"),("anticoncentration_A2","2.001"),
+             ("mps_chi_max",4095)]
+  for key,value in mutations:
+   c=g.build(30);c["candidate_targets"][key]=value
+   with self.subTest(key=key),self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_target_semantics_mutation(self):
+  c=g.build(30);c["target_semantics"]["a"]="invented-observable"
+  with self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_non_cubic_or_nested_support(self):
+  c=g.build(30);c["cubic_terms"][0]["vertices"]=[0,1]
+  with self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_missing_primal_edge_count(self):
+  c=g.build(30);c["graph_certificate"]["primal_edge_count"]-=1
+  with self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_invalid_elimination_order(self):
+  c=g.build(30);c["graph_certificate"]["elimination_order"][0]=c["graph_certificate"]["elimination_order"][1]
+  with self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_nested_policy_and_interaction_order_mutations(self):
+  c=g.build(30);c["nesting_policy"]="allow_nested"
+  with self.assertRaises(ValueError):v.verify(c)
+  c=g.build(30);c["interaction_order"]=2
+  with self.assertRaises(ValueError):v.verify(c)
+ def test_rejects_circuit_hash_mutation(self):
+  c=g.build(30);c["circuit_sha256"]="sha256:"+"0"*64
+  with self.assertRaises(ValueError):v.verify(c)
 if __name__=="__main__":unittest.main()
