@@ -33,9 +33,14 @@ def _number(value: Any, label: str) -> float:
 
 def validate_contract(candidate: dict[str, Any]) -> list[str]:
     failures = []
+    n = candidate.get("n")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 30:
+        failures.append("candidate size n must be an integer >= 30")
     tw = candidate.get("treewidth_lower_bound")
     if isinstance(tw, bool) or not isinstance(tw, int) or tw < 25:
         failures.append("treewidth lower-bound certificate must be an integer >= 25")
+    elif isinstance(n, int) and not isinstance(n, bool) and tw > n - 1:
+        failures.append("treewidth lower bound cannot exceed n-1")
     cert = candidate.get("treewidth_certificate")
     if not isinstance(cert, dict) or cert.get("verified_independently") is not True:
         failures.append("independent treewidth certificate verification is missing")
