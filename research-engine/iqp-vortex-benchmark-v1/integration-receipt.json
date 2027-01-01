@@ -9,7 +9,7 @@
   "build1_generator": {
     "status": "PASS",
     "receipt_path": "research-engine/iqp-vortex-benchmark-v1/evidence/build1-generator-subreceipt.json",
-    "receipt_sha256": "4aac4c9d37e265cf2381d141ec9dbb28b9556a77b760e2bf0450ca27bd92313e",
+    "receipt_sha256": "550328c604e69bf712af0e8640a629d1c56eda2da3ef6564391c82989e50b1d5",
     "independent_verification": true,
     "github_run_id": 53102180805,
     "github_artifact_id": 18385749229,
