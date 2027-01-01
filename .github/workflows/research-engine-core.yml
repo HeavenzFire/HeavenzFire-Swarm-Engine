@@ -26,5 +26,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run research core tests
+      - name: Run research core and proof-loop tests
         run: npm run test:research
+        env:
+          HF_PROOF_ARTIFACT_DIR: research-engine-proof
+      - name: Preserve deliberate fault-injection discrepancy
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-engine-proof-loop
+          path: research-engine-proof/discrepancy.json
+          if-no-files-found: error
+          retention-days: 14
