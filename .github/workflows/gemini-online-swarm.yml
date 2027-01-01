@@ -88,6 +88,10 @@ jobs:
         run: node --test UnifiedField/OnlineSwarm/gemini-canary-runner.test.mjs
       - name: Verify fail-closed workflow contract
         run: node --test UnifiedField/OnlineSwarm/workflow-contract.test.mjs
+      - name: Independent-agent identity tests
+        run: node --test UnifiedField/OnlineSwarm/independent-agent-task.test.mjs
+      - name: Independent workflow fail-closed contract
+        run: node --test UnifiedField/OnlineSwarm/independent-workflow-contract.test.mjs
       - name: Run existing TypeScript orchestration contracts
         run: node --experimental-strip-types --test src/engine/*.test.ts
       - name: Run DevPlugin contract tests (BOM tolerant)
