@@ -5,6 +5,13 @@ import numpy as np
 
 Gate = tuple[tuple[int, ...], float]
 
+def _svd(matrix: np.ndarray):
+    try:
+        return np.linalg.svd(matrix, full_matrices=False)
+    except np.linalg.LinAlgError:
+        from scipy.linalg import svd
+        return svd(matrix, full_matrices=False, lapack_driver="gesvd")
+
 def _validate(n: int, gates: Iterable[Gate], chi: int) -> list[Gate]:
     if n < 1 or chi < 1:
         raise ValueError("n and chi must be positive")
@@ -41,7 +48,7 @@ def _split_pair(block: np.ndarray, chi: int):
     matrix = np.ascontiguousarray(block).reshape(dl * 2, 2 * dr)
     if not np.isfinite(matrix).all():
         raise FloatingPointError("non-finite values reached SWAP SVD")
-    u, s, vh = np.linalg.svd(matrix, full_matrices=False)
+    u, s, vh = _svd(matrix)
     rank = min(chi, len(s))
     loss = float(np.sum(s[rank:] ** 2))
     left = u[:, :rank].reshape(dl, 2, rank)
@@ -86,7 +93,7 @@ def _apply_local(tensors, start, width, theta, chi):
     for index in range(width - 1):
         if not np.isfinite(remainder).all():
             raise FloatingPointError("non-finite values reached gate SVD")
-        u, s, vh = np.linalg.svd(remainder, full_matrices=False)
+        u, s, vh = _svd(remainder)
         rank = min(chi, len(s))
         loss += float(np.sum(s[rank:] ** 2))
         replacement.append(u[:, :rank].reshape(left_dim, 2, rank))
