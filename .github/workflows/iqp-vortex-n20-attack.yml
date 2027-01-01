@@ -1,0 +1,30 @@
+name: IQP Vortex Build 1 n20 attacker audit
+on:
+  push:
+    branches:
+      - audit/iqp-vortex-chi-density-mps-20270101
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  n20-attacker-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install pinned numerical dependency
+        run: python -m pip install numpy==2.2.2
+      - name: Run audit tests
+        run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_attack_n20.py' -v
+      - name: Run uniform and MPS chi sweep
+        run: python research-engine/iqp-vortex-benchmark-v1/attack_n20.py --out artifacts/n20-attack-receipt.json
+      - name: Upload raw receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: iqp-vortex-build1-n20-attack
+          path: artifacts/n20-attack-receipt.json
+          if-no-files-found: error
