@@ -93,7 +93,7 @@ def main():
     sampler=load_module("hf_sampler_exact",src/"sampler_exact.py")
     attacker=load_module("hf_attack_n20",src/"attack_n20.py")
     generator=load_module("hf_vortex_generator",Path(__file__).with_name("vortex-generator.py"))
-    bundle=generator.build_bundle()
+    bundle=generator.generate_bundle()
     contract_path=out/"circuit-contract.json"
     contract_path.write_text(json.dumps(bundle,sort_keys=True,indent=2)+"\n",encoding="utf-8")
     circuits=bundle.get("circuits",[])
