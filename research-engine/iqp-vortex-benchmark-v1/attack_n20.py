@@ -346,7 +346,7 @@ def main():
                 and np.isfinite(row["full_distribution_tvd_to_exact_reference"])
                 and 0.0 <= row["full_distribution_tvd_to_exact_reference"] <= 1.0 + 1e-9
                 and all(value >= 0.0 and np.isfinite(value)
-                        for value in row["discarded_squared_singular_weight_per_bond"])
+                        for value in row["discarded_squared_singular_weight_per_gate"])
                 for row in mps_rows)
     )
     resource_ok = (
