@@ -30,6 +30,9 @@ class NoiseDeviceCompilerTests(unittest.TestCase):
         failures = compiler.validate_contract(c)
         self.assertTrue(any("treewidth" in x for x in failures))
         self.assertTrue(any("density" in x for x in failures))
+    def test_missing_contract_field_returns_failure_not_exception(self):
+        c = candidate(); del c["cubic_density"]
+        self.assertTrue(any("cubic_density" in x for x in compiler.validate_contract(c)))
     def test_nested_cubic_is_rejected(self):
         c = candidate(); c["nested_cubic"] = True
         self.assertTrue(any("nested cubic" in x for x in compiler.validate_contract(c)))
