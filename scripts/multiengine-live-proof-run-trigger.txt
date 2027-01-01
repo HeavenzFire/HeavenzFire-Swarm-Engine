@@ -1,0 +1,1 @@
+Trigger-only marker. The live harness and import-safe test entrypoint are committed on this branch.
