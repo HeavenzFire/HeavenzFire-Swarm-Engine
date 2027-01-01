@@ -67,7 +67,7 @@ jobs:
           python -c "import json; r=json.load(open('/tmp/ci-receipt.json')); assert r['contract_matrix']=='PASS' and r['attacker_receipt_integrity']=='PASS' and r['benchmark_verdict']=='ABSTAIN' and r['summary']['mps_execution']['mps_attempts_executed'] > 0 and 30 in r['summary']['mps_execution']['sizes_with_execution']"
       - name: Upload candidate, raw MPS samples and receipts (including failed-verification diagnostics)
         if: always()
-        uses: actions/upload-artifact@ea165f8d6b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: iqp-cubic-mps-chi-sweep-receipts
           path: |
