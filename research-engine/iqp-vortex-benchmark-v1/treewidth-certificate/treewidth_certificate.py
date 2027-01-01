@@ -20,7 +20,7 @@ import itertools
 import json
 from pathlib import Path
 
-SCHEMA = "heavenzfire.treewidth.grid-minor/1"
+SCHEMA = "heavenzfire.treewidth.grid-minor/1"\nREQUIRED_TREEWIDTH = 25
 
 
 def load_graph(path):
