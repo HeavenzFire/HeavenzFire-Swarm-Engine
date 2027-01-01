@@ -115,6 +115,11 @@ def mps_statevector(
         sites = [logical_to_site[q] for q in support]
         _apply_diagonal_gate(tensors, sites, theta, chi)
 
+    # Complete H^n diag(exp(i f)) H^n: the MPS was initialized in |+>^n,
+    # so apply the final Hadamards after all diagonal phase gates.
+    hadamard = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / np.sqrt(2.0)
+    tensors = [np.einsum("ab,lbr->lar", hadamard, tensor) for tensor in tensors]
+
     state = tensors[0]
     for tensor in tensors[1:]:
         state = np.tensordot(state, tensor, axes=([-1], [0]))
