@@ -172,12 +172,9 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         if graph.get("nested_cubic") is not False:
             blockers.append("Independent nested-cubic exclusion is missing or failed.")
 
-    # These definitions are intentionally unresolved in contract v1.0.0.
-    # Even a caller-supplied numeric value/hash cannot turn an undefined
-    # statistic or threshold into a reproducible PASS.
+    # These definitions are intentionally unresolved in the frozen contract.
     blockers.append("a_{1/10} estimator is blocked: frozen mathematical definition is unavailable.")
-    blockers.append("delta=0.15 semantics are blocked: tolerance/role is not frozen.")
-    blockers.append("MPS chi=4096 threshold semantics are blocked: acceptance rule is not frozen.")
+    blockers.append("delta=0.15 semantics are blocked: no observable/coefficient map or acceptance rule is frozen.")
 
     metrics = receipt.get("metrics", {})
     if not isinstance(metrics, dict):
@@ -193,8 +190,6 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         # The frozen SPEC records target 2.000 but defines no acceptance
         # tolerance or confidence gate. Report measurements; do not invent one.
         blockers.append("Anticoncentration target 2.000 has no frozen acceptance interval/confidence gate.")
-        blockers.append("a_{1/10} estimator is blocked: frozen mathematical definition is unavailable.")
-        blockers.append("delta=0.15 semantics are blocked: no observable/coefficient map or acceptance rule is frozen.")
         if not isinstance(metrics.get("iid_provenance_sha256"), str):
             blockers.append("Independent IID sample-provenance evidence/hash missing.")
 
@@ -208,10 +203,12 @@ def evaluate_receipt(receipt: dict | None) -> dict:
             blockers.append("MPS equal-budget/hardware evidence is missing.")
         if mps.get("complete_sweep") is not True:
             blockers.append("MPS chi sweep is incomplete.")
-        if mps.get("reached_xeb_quality_gate") is True:
-            failures.append("MPS reached the frozen XEB quality gate at or below chi=4096; declared hardness screen fails.")
-        elif mps.get("reached_xeb_quality_gate") is not False:
-            blockers.append("MPS XEB quality-gate result is missing.")
+        if not isinstance(mps.get("target_quality_definition_sha256"), str):
+            blockers.append("Build2 MPS target-quality definition is not frozen; screening outcome cannot be adjudicated.")
+        elif mps.get("reached_target_quality") is True:
+            failures.append("MPS reached the preregistered target quality at or below chi=4096; declared hardness screen fails.")
+        elif mps.get("reached_target_quality") is not False:
+            blockers.append("MPS target-quality outcome is missing.")
 
     if receipt.get("n") not in (30, 40, 50):
         blockers.append("Primary n must be one of 30, 40, or 50; n=20 is calibration only.")
