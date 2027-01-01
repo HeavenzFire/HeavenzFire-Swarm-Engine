@@ -35,5 +35,40 @@
     "main_write": false,
     "incident_757b2b9_touched": false
   },
-  "anticoncentration_acceptance": "Target 2.000 is recorded; the frozen SPEC explicitly defines no tolerance or confidence gate. Measurement may be reported, but target acceptance remains ABSTAIN until an acceptance rule is preregistered."
+  "anticoncentration_acceptance": "Target 2.000 is recorded; the frozen SPEC explicitly defines no tolerance or confidence gate. Measurement may be reported, but target acceptance remains ABSTAIN until an acceptance rule is preregistered.",
+  "delta_definition": null,
+  "delta_status": "BLOCKED_DEFINITION_REQUIRED",
+  "delta_reported_label": "density spacing (reported wording only; not a mathematical definition)",
+  "a_1_10_missing_components": [
+    "mathematical observable and symbol definition",
+    "normalization and units",
+    "coefficient map from the frozen circuit/instance to the observable",
+    "sampling measure and population",
+    "estimator and finite-sample bias treatment",
+    "uncertainty estimator and confidence-interval construction",
+    "predeclared acceptance interval and decision rule",
+    "raw per-instance observations, seeds, and provenance"
+  ],
+  "delta_missing_components": [
+    "formal meaning of delta beyond the reported phrase 'density spacing'",
+    "quantity/axis whose spacing delta measures",
+    "formula and normalization",
+    "units and sign/direction convention",
+    "mapping from delta to the three reported density points and each circuit instance",
+    "estimator and finite-sample treatment",
+    "uncertainty estimator and confidence interval",
+    "predeclared acceptance interval and decision rule",
+    "raw per-instance observations, seeds, and provenance"
+  ],
+  "anticoncentration_measurement_status": "NOT_RUN",
+  "anticoncentration_collision_ci_status": "NOT_IMPLEMENTED: collision_anticoncentration returns no confidence interval; the protocol requests a deterministic-seed bootstrap interval",
+  "anticoncentration_target_acceptance_status": "ABSTAIN_NO_FROZEN_TOLERANCE_OR_CONFIDENCE_GATE",
+  "gate_separation": {
+    "a_1_10": "ABSTAIN_DEFINITION_REQUIRED",
+    "delta": "ABSTAIN_DEFINITION_REQUIRED",
+    "anticoncentration_A2_measurement": "NOT_RUN",
+    "anticoncentration_A2_target_acceptance": "ABSTAIN_NO_FROZEN_TOLERANCE_OR_CONFIDENCE_GATE",
+    "mps_chi4096": "NOT_RUN"
+  },
+  "definition_audit_receipt": "definition-audit-receipt.json"
 }
