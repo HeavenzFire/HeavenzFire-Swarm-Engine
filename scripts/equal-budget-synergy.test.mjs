@@ -33,5 +33,5 @@ test('exact McNemar reports discordant paired outcomes',()=>{
 
 test('Holm correction controls family-wise error across paired comparisons',()=>{
   assert.deepEqual(holmAdjust([0.01,0.04]),[0.02,0.04]);
-  assert.deepEqual(holmAdjust([0.04,0.01,0.03]),[0.04,0.03,0.06]);
+  assert.deepEqual(holmAdjust([0.04,0.01,0.03]),[0.06,0.03,0.06]);
 });
