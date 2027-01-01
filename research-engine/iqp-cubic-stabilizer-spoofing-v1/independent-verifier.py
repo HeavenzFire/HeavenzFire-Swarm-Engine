@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent guard verifier for cubic attacker-screen receipts; never promotes missing work."""
 from __future__ import annotations
-import argparse, hashlib, importlib.util, itertools, json, math, os, subprocess, sys, unicodedata
+import argparse, hashlib, importlib.util, io, itertools, json, math, os, sys, unicodedata, unittest
 from pathlib import Path
 
 VERSION="hf-iqp-cubic-attacker-independent-verifier/1.0.0"
@@ -48,7 +48,7 @@ def verify_contracts(bundle):
     if seen!=REQUIRED:raise ValueError("required size/density matrix mismatch")
     return len(seen)
 
-def verify_receipt(receipt, contract_count):
+def verify_receipt(receipt, bundle):\n    contract_count=verify_contracts(bundle)\n    circuit_map={(c["n"],c["density_target_basis_points"]):c for c in bundle["circuits"]}
     if receipt.get("schema")!="heavenzfire.iqp-cubic-attacker-screen/1":raise ValueError("receipt schema mismatch")
     if receipt.get("protocol_commit")!="60565bb52c2324d353e1629b2fdaa3a610215b86":raise ValueError("protocol anchor mismatch")
     if receipt.get("candidate_contract_base")!="2bfc9da5cbf0648450a8230437dd01856a6d48e0":raise ValueError("candidate base mismatch")
@@ -73,10 +73,10 @@ def verify_receipt(receipt, contract_count):
             raise ValueError("stabilizer applicability predicate missing")
         expected="NOT RUN" if pred["status"]=="APPLICABLE" else "NOT_APPLICABLE"
         if stab.get("status")!=expected:raise ValueError("stabilizer status contradicts predicate")
-        if arms["low_rank_mps"].get("status")!="NOT RUN" or arms["low_rank_mps"].get("chi_max")!=4096:
+        if arms["low_rank_mps"].get("status")!="NOT RUN" or arms["low_rank_mps"].get("chi_max")!=4096 or arms["low_rank_mps"].get("attempts")!=[]:
             raise ValueError("MPS execution/chi cap spoofed")
-        if arms["pauli_path"].get("status")!="NOT RUN":raise ValueError("Pauli-path execution spoofed")
-        if arms["spoofing"].get("status")!="NOT RUN":raise ValueError("spoofing run claimed without raw attack evidence")
+        if arms["pauli_path"].get("status")!="NOT RUN" or arms["pauli_path"].get("attempts")!=[]:raise ValueError("Pauli-path execution spoofed")
+        if arms["spoofing"].get("status")!="NOT RUN" or arms["spoofing"].get("attempts")!=[]:raise ValueError("spoofing run claimed without raw attack evidence")
         for score in ("xeb","tvd"):
             s=row.get("scores",{}).get(score,{})
             if s.get("status")!="UNAVAILABLE" or s.get("value") is not None:

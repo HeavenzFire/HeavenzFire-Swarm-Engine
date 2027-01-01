@@ -51,11 +51,11 @@ class AttackerScreenTests(unittest.TestCase):
 
     def test_verifier_accepts_abstaining_receipt(self):
         self.assertEqual(verify.verify_contracts(self.bundle),9)
-        self.assertEqual(verify.verify_receipt(self.receipt,9)["benchmark_verdict"],"ABSTAIN")
+        self.assertEqual(verify.verify_receipt(self.receipt,self.bundle)["benchmark_verdict"],"ABSTAIN")
 
     def test_verifier_rejects_verdict_promotion(self):
         bad=json.loads(json.dumps(self.receipt));bad["benchmark_verdict"]="PASS"
-        with self.assertRaisesRegex(ValueError,"promotion forbidden"):verify.verify_receipt(bad,9)
+        with self.assertRaisesRegex(ValueError,"promotion forbidden"):verify.verify_receipt(bad,self.bundle)
 
     def test_verifier_rejects_forged_xeb_and_resource_attempt(self):
         bad=json.loads(json.dumps(self.receipt));bad["circuits"][0]["scores"]["xeb"]={"status":"PASS","value":0.5,"reason":None}
