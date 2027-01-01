@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import unittest
 from pathlib import Path
@@ -11,6 +12,18 @@ SPEC.loader.exec_module(ver)
 
 
 class IndependentVerifierOnlyTests(unittest.TestCase):
+    def test_verifier_source_has_no_generator_import(self):
+        source = (ROOT / "independent-verifier.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imported = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.append(node.module)
+        self.assertFalse(any("vortex_generator" in name or "vortex-generator" in name
+                             for name in imported))
+
     def test_utf16_property_ordering_known_vector(self):
         value = {"\ue000": 2, "\U00010000": 1}
         expected = '{"𐀀":1,"":2}'.encode("utf-8")
