@@ -185,26 +185,33 @@ def evaluate_receipt(receipt: dict | None) -> dict:
     else:
         anti = metrics.get("anticoncentration")
         if not isinstance(anti, dict) or anti.get("measured") is not True:
-            blockers.append("Anticoncentration measurement is NOT RUN.")
+            blockers.append("Anticoncentration collision measurement is NOT RUN.")
         elif not isinstance(anti.get("value"), (int, float)) or isinstance(anti.get("value"), bool):
             blockers.append("Anticoncentration numeric result missing.")
-        elif not math.isclose(float(anti["value"]), 2.0, rel_tol=0.0, abs_tol=0.15):
-            failures.append("Measured anticoncentration is outside 2.000 ± 0.15.")
-        a_metric = metrics.get("a_1_10")
-        if not isinstance(a_metric, dict) or a_metric.get("measured") is not True:
-            blockers.append("a_{1/10} measurement is NOT RUN.")
-        elif not isinstance(a_metric.get("value"), (int, float)) or isinstance(a_metric.get("value"), bool):
-            blockers.append("a_{1/10} numeric result missing.")
-        elif not math.isclose(float(a_metric["value"]), 0.498, rel_tol=0.0, abs_tol=0.15):
-            failures.append("Measured a_{1/10} is outside 0.498 ± 0.15.")
-        if not isinstance(metrics.get("a_1_10_definition_sha256"), str):
-            blockers.append("Frozen a_{1/10} definition hash missing.")
+        elif not isinstance(anti.get("sample_count"), int) or anti.get("sample_count", 0) < 2:
+            blockers.append("Anticoncentration retained sample count/provenance missing.")
+        # The frozen SPEC records target 2.000 but defines no acceptance
+        # tolerance or confidence gate. Report measurements; do not invent one.
+        blockers.append("Anticoncentration target 2.000 has no frozen acceptance interval/confidence gate.")
+        blockers.append("a_{1/10} estimator is blocked: frozen mathematical definition is unavailable.")
+        blockers.append("delta=0.15 semantics are blocked: no observable/coefficient map or acceptance rule is frozen.")
+        if not isinstance(metrics.get("iid_provenance_sha256"), str):
+            blockers.append("Independent IID sample-provenance evidence/hash missing.")
 
-    mps = receipt.get("mps_chi4096", {})
+    mps = receipt.get("mps_screening", {})
     if not isinstance(mps, dict) or mps.get("measured") is not True:
-        blockers.append("MPS chi=4096 baseline measurement is NOT RUN.")
-    elif mps.get("chi") != 4096 or not isinstance(mps.get("receipt_sha256"), str):
-        blockers.append("MPS chi=4096 receipt or exact bond-dimension identity missing.")
+        blockers.append("MPS chi sweep through 4096 is NOT RUN.")
+    else:
+        if mps.get("chi_max") != 4096 or not isinstance(mps.get("receipt_sha256"), str):
+            blockers.append("MPS screening ceiling or evidence hash missing.")
+        if mps.get("budget_equivalence_verified") is not True:
+            blockers.append("MPS equal-budget/hardware evidence is missing.")
+        if mps.get("complete_sweep") is not True:
+            blockers.append("MPS chi sweep is incomplete.")
+        if mps.get("reached_xeb_quality_gate") is True:
+            failures.append("MPS reached the frozen XEB quality gate at or below chi=4096; declared hardness screen fails.")
+        elif mps.get("reached_xeb_quality_gate") is not False:
+            blockers.append("MPS XEB quality-gate result is missing.")
 
     if receipt.get("n") not in (30, 40, 50):
         blockers.append("Primary n must be one of 30, 40, or 50; n=20 is calibration only.")
