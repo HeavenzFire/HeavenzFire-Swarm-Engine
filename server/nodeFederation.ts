@@ -87,6 +87,22 @@ const DEFAULT_NODES: InferenceNodeState[] = [
     completedCount: 0,
     failedCount: 0,
   },
+  {
+    id: 'llama31-ollama-node',
+    name: 'Meta Llama 3.1 8B Instruct',
+    provider: 'ollama',
+    endpoint: process.env.OLLAMA_LLAMA31_ENDPOINT ?? 'http://127.0.0.1:11434',
+    model: process.env.OLLAMA_LLAMA31_MODEL ?? 'llama3.1',
+    configuredWorkers: 1,
+    operationalSlots: 0,
+    admissionStatus: 'unverified',
+    lastProbeAt: null,
+    probeLatencyMs: null,
+    admissionNote: 'Provisioning target only; must pass /api/tags and live inference admission before use.',
+    enabled: false,
+    completedCount: 0,
+    failedCount: 0,
+  }
 ];
 
 function ensureDataDir(): void {

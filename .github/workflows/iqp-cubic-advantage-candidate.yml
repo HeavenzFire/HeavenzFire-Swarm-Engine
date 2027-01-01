@@ -1,0 +1,44 @@
+name: IQP cubic advantage-candidate contract
+
+on:
+  push:
+    branches:
+      - "feat/iqp-cubic-advantage-candidate-v1-*"
+    paths:
+      - "research-engine/iqp-cubic-advantage-candidate-v1/**"
+      - ".github/workflows/iqp-cubic-advantage-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-independent-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Generate n30 n40 n50 contracts
+        run: |
+          python research-engine/iqp-cubic-advantage-candidate-v1/cubic-generator.py \
+            --out cubic-candidate-contracts.json --receipt cubic-candidate-receipt.json
+      - name: Run candidate contract tests
+        run: python -m unittest discover -s research-engine/iqp-cubic-advantage-candidate-v1/tests -v
+      - name: Independently verify terms, hashes and treewidth certificate
+        run: |
+          python research-engine/iqp-cubic-advantage-candidate-v1/independent-verifier.py \
+            --contracts cubic-candidate-contracts.json --receipt cubic-candidate-receipt.json
+      - name: Assert incomplete evidence remains ABSTAIN
+        run: |
+          python -c "import json; r=json.load(open('cubic-candidate-receipt.json')); assert r['verdict']=='ABSTAIN'; assert r['classical_screening']['mps_chi_4096']=='NOT_RUN'"
+      - name: Upload generated contracts and receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iqp-cubic-advantage-candidate-contract
+          path: |
+            cubic-candidate-contracts.json
+            cubic-candidate-receipt.json
+          if-no-files-found: error

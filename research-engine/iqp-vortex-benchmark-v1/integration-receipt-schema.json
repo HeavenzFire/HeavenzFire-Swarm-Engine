@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heavenzfire.local/schemas/iqp-vortex-integration-receipt-v1.json",
+  "title": "HeavenzFire IQP Vortex integration receipt v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "experiment_id",
+    "frozen_spec",
+    "build1_generator",
+    "sampler",
+    "arms",
+    "resource_ledger",
+    "build2_mps_audit"
+  ],
+  "properties": {
+    "schema": {
+      "const": "heavenzfire.iqp.integration-receipt.v1"
+    },
+    "experiment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "frozen_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit",
+        "family"
+      ],
+      "properties": {
+        "repository": {
+          "const": "HeavenzFire/HeavenzFire-Swarm-Engine"
+        },
+        "commit": {
+          "const": "32203d78f979c6e2ff38eb01d624568b95c0a483"
+        },
+        "family": {
+          "const": "iqp_quadratic"
+        }
+      }
+    },
+    "build1_generator": {
+      "$ref": "#/$defs/subreceipt"
+    },
+    "sampler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirements_file",
+        "requirements_sha256",
+        "requirements_verified",
+        "source_branch",
+        "source_commit",
+        "source_parent",
+        "github_run_id",
+        "github_artifact_id",
+        "artifact_digest",
+        "artifact_digest_verified",
+        "n20"
+      ],
+      "properties": {
+        "requirements_file": {
+          "type": "string"
+        },
+        "requirements_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "requirements_verified": {
+          "type": "boolean"
+        },
+        "source_branch": {
+          "type": "string"
+        },
+        "source_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "source_parent": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "github_run_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "github_artifact_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "artifact_digest_verified": {
+          "type": "boolean"
+        },
+        "n20": {
+          "$ref": "#/$defs/subreceipt"
+        }
+      }
+    },
+    "arms": {
+      "type": "object",
+      "required": [
+        "uniform",
+        "mps_chi64",
+        "mps_chi128",
+        "mps_chi256",
+        "tensor_network",
+        "pauli_path",
+        "stabilizer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uniform": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "mps_chi64": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "mps_chi128": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "mps_chi256": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "tensor_network": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "pauli_path": {
+          "$ref": "#/$defs/subreceipt"
+        },
+        "stabilizer": {
+          "$ref": "#/$defs/applicability"
+        }
+      }
+    },
+    "resource_ledger": {
+      "$ref": "#/$defs/resourceLedger"
+    },
+    "build2_mps_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "audit_branch",
+        "audit_commit",
+        "raw_inputs_present"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "ABSTAIN",
+            "NOT RUN"
+          ]
+        },
+        "audit_branch": {
+          "type": "string"
+        },
+        "audit_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "raw_inputs_present": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "subreceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "receipt_path",
+        "receipt_sha256",
+        "independent_verification"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "ABSTAIN",
+            "NOT RUN"
+          ]
+        },
+        "receipt_path": {
+          "type": "string"
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "independent_verification": {
+          "type": "boolean"
+        },
+        "raw_samples_path": {
+          "type": "string"
+        },
+        "raw_samples_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "artifact_archive_path": {
+          "type": "string"
+        },
+        "artifact_archive_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "github_run_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "github_artifact_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "xeb_point": {
+          "type": "number"
+        },
+        "xeb_ci95_lower": {
+          "type": "number"
+        },
+        "xeb_oracle_independent": {
+          "type": "boolean"
+        },
+        "fixture_tvd_max": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fixture_tvd_reference_independent": {
+          "type": "boolean"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_id",
+              "head_sha",
+              "conclusion",
+              "artifact_id",
+              "artifact_digest",
+              "metadata_verified",
+              "artifact_digest_verified"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "head_sha": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "conclusion": {
+                "enum": [
+                  "success",
+                  "failure",
+                  "cancelled",
+                  "timed_out",
+                  "action_required"
+                ]
+              },
+              "artifact_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "artifact_digest": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              },
+              "metadata_verified": {
+                "const": true
+              },
+              "artifact_digest_verified": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "raw_samples_artifact_member": {
+          "type": "string"
+        },
+        "artifact_digest_verified": {
+          "type": "boolean"
+        }
+      }
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "predicate_id",
+        "predicate_proven"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "NOT_APPLICABLE",
+            "NOT RUN",
+            "ABSTAIN"
+          ]
+        },
+        "predicate_id": {
+          "type": "string"
+        },
+        "predicate_proven": {
+          "type": "boolean"
+        }
+      }
+    },
+    "resourceLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    }
+  }
+}

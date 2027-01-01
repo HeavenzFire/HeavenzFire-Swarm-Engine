@@ -1,0 +1,34 @@
+name: IQP Vortex noise and hardware budget gates
+
+on:
+  push:
+    branches:
+      - "feat/iqp-vortex-noise-hardware-gates-*"
+    paths:
+      - "research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py"
+      - "research-engine/iqp-vortex-benchmark-v1/tests/test_noise_hardware_budget_gate.py"
+      - ".github/workflows/iqp-vortex-noise-hardware-gates.yml"
+      - "research-engine/iqp-vortex-benchmark-v1/NOISE-HARDWARE-BUDGET-GATES.md"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-budget-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Run offline budget-gate tests only
+        run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_noise_hardware_budget_gate.py' -v
+      - name: Confirm no-ledger state remains NOT RUN
+        shell: bash
+        run: |
+          set +e
+          python research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py
+          status=$?
+          set -e
+          test "$status" -eq 2

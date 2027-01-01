@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "engines": [
+    {
+      "id": "meta-llama-3.1-8b-instruct",
+      "family": "llama",
+      "provider": "ollama",
+      "providerModelId": "llama3.1",
+      "displayName": "Meta Llama 3.1 8B Instruct",
+      "status": "provisionable-unverified",
+      "provisioning": "ollama-pull",
+      "weightArtifactInGit": false,
+      "verification": {
+        "requiresModelDiscovery": true,
+        "requiresLiveInference": true,
+        "requiresIndependentReview": true
+      },
+      "licenseNotice": "Review and comply with the upstream Llama 3.1 license and acceptable-use policy before deployment or redistribution."
+    }
+  ]
+}

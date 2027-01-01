@@ -1,0 +1,116 @@
+{
+  "schema": "heavenzfire.iqp.integration-receipt.v1",
+  "experiment_id": "iqp-vortex-build1-integration-20270101",
+  "frozen_spec": {
+    "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+    "commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
+    "family": "iqp_quadratic"
+  },
+  "build1_generator": {
+    "status": "PASS",
+    "receipt_path": "research-engine/iqp-vortex-benchmark-v1/evidence/build1-generator-subreceipt.json",
+    "receipt_sha256": "550328c604e69bf712af0e8640a629d1c56eda2da3ef6564391c82989e50b1d5",
+    "independent_verification": true,
+    "github_run_id": 53102180805,
+    "github_artifact_id": 18385749229,
+    "artifact_digest_verified": true,
+    "provenance": [
+      {
+        "run_id": 53102180805,
+        "head_sha": "d8d509aa43225d29d27b72ff7c6e6f4f12bf4316",
+        "conclusion": "success",
+        "artifact_id": 18385749229,
+        "artifact_digest": "sha256:0818c9a2fb3ff982c334ed46fc18eb30e7aa5f7e3ad363d244d5290a8d368898",
+        "metadata_verified": true,
+        "artifact_digest_verified": true
+      }
+    ]
+  },
+  "sampler": {
+    "requirements_file": "research-engine/iqp-vortex-benchmark-v1/requirements.txt",
+    "requirements_sha256": "3c884f91e9945c75fabe289579dd75d34765c114fbe14959f606b8418d9e39ca",
+    "requirements_verified": true,
+    "source_branch": "feat/iqp-vortex-exact-sampler-n20-v2-phase-audit-20270101",
+    "source_commit": "70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
+    "source_parent": "b4edd317a4a7921d65059cffa5fa1b040e6dd00f",
+    "github_run_id": 53103419515,
+    "github_artifact_id": 18386709487,
+    "artifact_digest": "sha256:39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa",
+    "artifact_digest_verified": true,
+    "n20": {
+      "status": "PASS",
+      "receipt_path": "research-engine/iqp-vortex-benchmark-v1/evidence/sampler-n20-subreceipt.json",
+      "receipt_sha256": "c74e1d0244d8b861f75e44e72dd89ac9280a8c1041ca048e9728a8cee11ec541",
+      "independent_verification": true,
+      "raw_samples_artifact_member": "exact-sampler-receipt.json:samples",
+      "raw_samples_sha256": "b43b416416bea0767840fcc806aee6f7be31833ef77e94cf8b962dedfc226b7a",
+      "artifact_digest_verified": true,
+      "github_run_id": 53103419515,
+      "github_artifact_id": 18386709487,
+      "provenance": [
+        {
+          "run_id": 53103419515,
+          "head_sha": "70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
+          "conclusion": "success",
+          "artifact_id": 18386709487,
+          "artifact_digest": "sha256:39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa",
+          "metadata_verified": true,
+          "artifact_digest_verified": true
+        }
+      ]
+    }
+  },
+  "arms": {
+    "uniform": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "mps_chi64": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "mps_chi128": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "mps_chi256": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "tensor_network": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "pauli_path": {
+      "status": "NOT RUN",
+      "receipt_path": "evidence/not-present.json",
+      "receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "independent_verification": false
+    },
+    "stabilizer": {
+      "status": "NOT_APPLICABLE",
+      "predicate_id": "exact-clifford-only/nonclifford-phase-k",
+      "predicate_proven": true
+    }
+  },
+  "resource_ledger": {
+    "path": "evidence/resource-ledger.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "build2_mps_audit": {
+    "status": "ABSTAIN",
+    "audit_branch": "audit/iqp-vortex-chi-density-mps-20270101",
+    "audit_commit": "ac85bbed0d30c187760c05b250cee970c987179b",
+    "raw_inputs_present": false
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schema": "heavenzfire.iqp.physical-resource-ledger.v1",
+  "experiment_id": "iqp-vortex-physical-device-2027-01-01-draft",
+  "protocol_id": "iqp-vortex-physical-device/0.1.0-draft",
+  "frozen_spec_commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
+  "budget_transfer": false,
+  "status": "NOT RUN",
+  "preregistration_sha256": null,
+  "arms": [
+    {
+      "arm_id": "qpu-primary",
+      "role": "physical_qpu",
+      "algorithm": "frozen quadratic IQP on authorized free QPU",
+      "implementation_version": null,
+      "status": "NOT RUN",
+      "circuit_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "compiled_circuit_sha256": null,
+      "backend_provider": null,
+      "backend_id": null,
+      "backend_version": null,
+      "physical_qubits": null,
+      "calibration_timestamp_utc": null,
+      "calibration_snapshot_sha256": null,
+      "transpiler": null,
+      "transpiler_version": null,
+      "transpiler_seed": null,
+      "layout_seed": null,
+      "logical_gate_count": null,
+      "native_gate_count": null,
+      "two_qubit_gate_count": null,
+      "two_qubit_depth": null,
+      "swap_count": null,
+      "queue_wait_seconds": null,
+      "qpu_quantum_seconds": null,
+      "provider_quote_credits": null,
+      "provider_actual_charge_credits": null,
+      "free_credit_balance_before": null,
+      "free_credit_balance_after": null,
+      "energy_joules": null,
+      "energy_unavailable_reason": "No hardware run; energy NOT RUN.",
+      "hardware": null,
+      "attempts": []
+    },
+    {
+      "arm_id": "mps-chi64",
+      "role": "classical_attacker",
+      "algorithm": "MPS chi=64; exact n20 and scaling sweep per protocol",
+      "implementation_version": null,
+      "status": "NOT RUN",
+      "circuit_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "attempts": []
+    },
+    {
+      "arm_id": "tensor-network",
+      "role": "classical_attacker",
+      "algorithm": "independent tensor-network contraction/sampling",
+      "implementation_version": null,
+      "status": "NOT RUN",
+      "circuit_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "attempts": []
+    },
+    {
+      "arm_id": "pauli-path",
+      "role": "classical_attacker",
+      "algorithm": "Pauli-path/quasiprobability truncation",
+      "implementation_version": null,
+      "status": "NOT RUN",
+      "circuit_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "attempts": []
+    }
+  ]
+}
