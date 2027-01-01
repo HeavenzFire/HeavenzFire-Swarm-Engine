@@ -159,5 +159,13 @@ class IntegrationReceiptTests(unittest.TestCase):
         self.assertIn("anonymized", access)
         self.assertIn("No account created", access)
 
+    def test_protocol_distinguishes_classical_xeb_from_physical_advantage(self):
+        root = Path(__file__).resolve().parents[1]
+        protocol = (root / "PHYSICAL-IQP-DEVICE-PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("13.7781931799", protocol)
+        self.assertIn("not a QPU result", protocol)
+        self.assertIn("not a hardness target", protocol)
+        self.assertIn("1,000,000-sample / 20-replicate", protocol)
+
 if __name__ == "__main__":
     unittest.main()
