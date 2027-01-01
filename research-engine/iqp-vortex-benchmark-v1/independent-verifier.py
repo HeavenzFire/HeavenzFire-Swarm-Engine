@@ -19,6 +19,14 @@ CONTROLS = ["vortex", "uniform_topology", "structured_graph"]
 VERIFY_VERSION = "hf-iqp-independent-regenerator/1.1.0"
 SAFE_INT = 9007199254740991
 ROOT = Path(__file__).resolve().parent
+TEST_DIR = ROOT / "tests"
+FULL_TEST_PATTERN = "test_*.py"
+GENERATOR_TEST_PATTERN = "test_deterministic_generation.py"
+INDEPENDENT_TEST_PATTERN = "test_independent_verifier.py"
+MIN_FULL_TESTS = 23
+MIN_GENERATOR_TESTS = 15
+MIN_INDEPENDENT_TESTS = 5
+ROOT = Path(__file__).resolve().parent
 
 
 def canonical(value):
@@ -54,6 +62,34 @@ def canonical(value):
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value):
+    raise ValueError(f"non-JSON numeric constant: {value}")
+
+
+def _reject_json_float(value):
+    raise ValueError(f"floating-point JSON value forbidden: {value}")
+
+
+def strict_json_loads(raw):
+    """Reject ambiguous or out-of-schema JSON before canonical verification."""
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="strict")
+    if raw.startswith("\ufeff"):
+        raise ValueError("UTF-8 BOM is forbidden")
+    return json.loads(raw, object_pairs_hook=_reject_duplicate_keys,
+                      parse_constant=_reject_json_constant,
+                      parse_float=_reject_json_float)
+
+
 def digest(raw):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
@@ -67,7 +103,7 @@ def phase_for(seed, tag, a, b=None):
 
 
 def regenerate(size):
-    if size not in SIZES:
+    if isinstance(size, bool) or size not in SIZES:
         raise ValueError("unsupported frozen size")
     vertex_labels = [LABELS[i % 8] for i in range(size)]
     active = [i for i, label in enumerate(vertex_labels) if label in MATERIAL_LABELS]
@@ -264,10 +300,14 @@ def verify_bundle(bundle):
     if not isinstance(bundle, dict) or bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
         raise ValueError("unknown bundle schema")
     circuits = bundle.get("circuits")
-    if not isinstance(circuits, list) or [c.get("n") for c in circuits] != SIZES:
-        raise ValueError("bundle must contain all nine frozen sizes in order")
-    rows, discrepancies = [], []
-    for circuit in circuits:
+    if not isinstance(circuits, list) or len(circuits) != len(SIZES):
+        raise ValueError("bundle must contain exactly nine frozen sizes")
+    rows, discrepancies, observed_sizes = [], [], []
+    for index, circuit in enumerate(circuits):
+        if not isinstance(circuit, dict):
+            discrepancies.append({"index": index, "n": None, "reason": "circuit must be an object"})
+            continue
+        observed_sizes.append(circuit.get("n"))
         try:
             verify_contract(circuit)
             raw = canonical(circuit)
@@ -277,6 +317,8 @@ def verify_bundle(bundle):
                          "edge_count": len(circuit["edges"]), "byte_identical": True})
         except Exception as exc:
             discrepancies.append({"n": circuit.get("n"), "reason": str(exc)})
+    if observed_sizes != SIZES:
+        discrepancies.append({"n": None, "reason": "bundle sizes/order differ from frozen nine-size sequence"})
     return rows, discrepancies
 
 
@@ -285,10 +327,15 @@ def verify_control_bundle(bundle):
         raise ValueError("unknown controls bundle schema")
     circuits = bundle.get("circuits")
     expected_keys = [(n, control) for n in SIZES for control in CONTROLS]
-    if not isinstance(circuits, list) or [(c.get("n"), c.get("control")) for c in circuits] != expected_keys:
-        raise ValueError("control bundle must contain 27 circuits in frozen size/control order")
-    rows, discrepancies = [], []
-    for circuit in circuits:
+    if not isinstance(circuits, list) or len(circuits) != len(expected_keys):
+        raise ValueError("control bundle must contain exactly 27 circuits")
+    rows, discrepancies, observed_keys = [], [], []
+    for index, circuit in enumerate(circuits):
+        if not isinstance(circuit, dict):
+            discrepancies.append({"index": index, "n": None, "control": None,
+                                  "reason": "control circuit must be an object"})
+            continue
+        observed_keys.append((circuit.get("n"), circuit.get("control")))
         try:
             verify_control_contract(circuit)
             raw = canonical(circuit)
@@ -301,87 +348,120 @@ def verify_control_bundle(bundle):
         except Exception as exc:
             discrepancies.append({"n": circuit.get("n"), "control": circuit.get("control"),
                                   "reason": str(exc)})
+    if observed_keys != expected_keys:
+        discrepancies.append({"n": None, "control": None,
+                              "reason": "control bundle sizes/order differ from frozen 27-entry sequence"})
     return rows, discrepancies
 
 
-def execute_required_tests():
-    command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
+def execute_test_suite(pattern, minimum_count):
+    test_files = list(TEST_DIR.glob(pattern)) if TEST_DIR.is_dir() else []
+    if not test_files:
+        return {"status": "NOT_RUN", "return_code": None, "test_count": None,
+                "command": None, "output_sha256": None,
+                "reason": f"required test files unavailable for pattern: {pattern}"}
+    command = [sys.executable, "-m", "unittest", "discover", "-s", str(TEST_DIR),
+               "-p", pattern, "-v"]
     try:
-        result = subprocess.run(command, cwd=str(ROOT), capture_output=True, text=True, check=False)
+        result = subprocess.run(command, cwd=str(ROOT), capture_output=True,
+                                text=True, check=False)
     except OSError as exc:
         return {"status": "NOT_RUN", "return_code": None, "test_count": None,
                 "command": command, "output_sha256": None, "reason": str(exc)}
     output = result.stdout + "\n" + result.stderr
     match = re.search(r"Ran (\d+) tests?", output)
     count = int(match.group(1)) if match else None
-    status = "PASS" if result.returncode == 0 and count is not None else "FAIL"
+    if count is None or count < minimum_count:
+        status = "NOT_RUN"
+        reason = f"required test count not met: expected at least {minimum_count}, observed {count}"
+    elif result.returncode != 0:
+        status, reason = "FAIL", "required test process returned nonzero"
+    else:
+        status, reason = "PASS", None
     return {"status": status, "return_code": result.returncode, "test_count": count,
-            "command": command, "output_sha256": digest(output.encode("utf-8")),
-            "reason": None if status == "PASS" else "Test process failed or unittest summary was missing."}
+            "minimum_required": minimum_count, "command": command,
+            "output_sha256": digest(output.encode("utf-8")), "reason": reason}
+
+
+def execute_required_tests():
+    return {
+        "full_suite": execute_test_suite(FULL_TEST_PATTERN, MIN_FULL_TESTS),
+        "generator_contract_suite": execute_test_suite(GENERATOR_TEST_PATTERN, MIN_GENERATOR_TESTS),
+        "independent_verifier_suite": execute_test_suite(INDEPENDENT_TEST_PATTERN, MIN_INDEPENDENT_TESTS)
+    }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--contract", required=True)
     parser.add_argument("--receipt", required=True)
-    parser.add_argument("--controls")
-    parser.add_argument("--controls-receipt")
+    parser.add_argument("--controls", required=True)
+    parser.add_argument("--controls-receipt", required=True)
     args = parser.parse_args()
-    test_execution = execute_required_tests()
-    bundle = json.loads(Path(args.contract).read_text(encoding="utf-8"))
-    rows, discrepancies = verify_bundle(bundle)
-    control_rows, control_discrepancies = [], []
-    if args.controls:
-        controls_bundle = json.loads(Path(args.controls).read_text(encoding="utf-8"))
+
+    tests = execute_required_tests()
+    try:
+        bundle = strict_json_loads(Path(args.contract).read_bytes())
+        rows, discrepancies = verify_bundle(bundle)
+    except Exception as exc:
+        rows, discrepancies = [], [{"n": None, "reason": f"contract input invalid: {exc}"}]
+    try:
+        controls_bundle = strict_json_loads(Path(args.controls).read_bytes())
         control_rows, control_discrepancies = verify_control_bundle(controls_bundle)
-    if args.controls_receipt and not args.controls:
-        raise SystemExit("--controls-receipt requires --controls")
+    except Exception as exc:
+        control_rows, control_discrepancies = [], [{"n": None, "control": None,
+                                                     "reason": f"control input invalid: {exc}"}]
+
     all_identical = len(rows) == len(SIZES) and not discrepancies
-    controls_identical = not args.controls or (
-        len(control_rows) == len(SIZES) * len(CONTROLS) and not control_discrepancies
-    )
+    controls_identical = len(control_rows) == len(SIZES) * len(CONTROLS) and not control_discrepancies
+    tests_pass = all(item["status"] == "PASS" for item in tests.values())
+    tests_fail = any(item["status"] == "FAIL" for item in tests.values())
     all_verified = all_identical and controls_identical
-    verdict = ("PASS" if all_verified and test_execution["status"] == "PASS"
-               else "FAIL" if discrepancies or control_discrepancies or test_execution["status"] == "FAIL"
-               else "ABSTAIN")
+    verdict = ("PASS" if all_verified and tests_pass else
+               "FAIL" if discrepancies or control_discrepancies or tests_fail else "ABSTAIN")
+
     receipt = {
         "schema": "heavenzfire.iqp-vortex-generator-verification-receipt/1",
         "experiment_family": "iqp_quadratic",
         "build_scope": "Build 1 deterministic vortex and topology-control contract generation",
-        "seed": SEED, "sizes": SIZES,
+        "seed": SEED, "sizes": SIZES, "controls": CONTROLS,
         "generator_version": "hf-iqp-vortex-generator/1.1.0",
         "independent_verifier_version": VERIFY_VERSION,
-        "test_execution": test_execution,
-        "per_size": rows,
-        "byte_identical_for_every_size": all_identical,
+        "test_execution": tests["full_suite"],
+        "generator_contract_test_execution": tests["generator_contract_suite"],
+        "independent_verifier_test_execution": tests["independent_verifier_suite"],
+        "per_size": rows, "byte_identical_for_every_size": all_identical,
         "control_circuits": control_rows,
         "byte_identical_for_every_control_variant": controls_identical,
         "discrepancies": discrepancies + control_discrepancies,
         "verdict": verdict,
         "verdict_reason": (
-            "Independent regeneration is byte-identical for all vortex and control contracts and the verifier-executed test suite passed."
+            "Independent regeneration is byte-identical for all nine vortex and 27 control contracts; all required test suites passed."
             if verdict == "PASS" else
             "A deterministic contract, hash, control, or required test check failed." if verdict == "FAIL" else
-            "Required test execution or control verification was unavailable; no PASS is permitted."
+            "A required test suite was unavailable or incomplete; no PASS is permitted."
         )
     }
     Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
-    if args.controls_receipt:
-        control_receipt = {
-            "schema": "heavenzfire.iqp-vortex-control-verification-receipt/1",
-            "seed": SEED, "sizes": SIZES, "controls": CONTROLS,
-            "per_control": control_rows,
-            "byte_identical_for_every_control_variant": controls_identical,
-            "discrepancies": control_discrepancies,
-            "verdict": "PASS" if controls_identical and test_execution["status"] == "PASS" else verdict
-        }
-        Path(args.controls_receipt).write_text(json.dumps(control_receipt, indent=2, sort_keys=True) + "\n",
-                                              encoding="utf-8")
+
+    control_verdict = ("PASS" if controls_identical and tests_pass else
+                       "FAIL" if control_discrepancies or tests_fail else "ABSTAIN")
+    control_receipt = {
+        "schema": "heavenzfire.iqp-vortex-control-verification-receipt/1",
+        "seed": SEED, "sizes": SIZES, "controls": CONTROLS,
+        "per_control": control_rows,
+        "byte_identical_for_every_control_variant": controls_identical,
+        "discrepancies": control_discrepancies,
+        "test_execution": tests,
+        "verdict": control_verdict
+    }
+    Path(args.controls_receipt).write_text(json.dumps(control_receipt, indent=2, sort_keys=True) + "\n",
+                                           encoding="utf-8")
     print(json.dumps({"verdict": verdict, "sizes_verified": len(rows),
                       "controls_verified": len(control_rows),
-                      "test_status": test_execution["status"],
-                      "test_count": test_execution["test_count"],
+                      "test_statuses": {key: value["status"] for key, value in tests.items()},
+                      "test_counts": {key: value["test_count"] for key, value in tests.items()},
                       "discrepancies": discrepancies + control_discrepancies}, sort_keys=True))
     if verdict != "PASS":
         raise SystemExit(1)
