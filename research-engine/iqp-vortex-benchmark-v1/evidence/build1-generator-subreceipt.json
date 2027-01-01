@@ -1,0 +1,20 @@
+{
+  "generator_verification": {
+    "byte_identical_for_every_control_variant": true,
+    "byte_identical_for_every_size": true,
+    "receipt_sha256": "d97aa8a019aa0fe74de8e5b2358fa23778585b4b6a55150360112b96d8f050d4",
+    "sizes": [4, 6, 8, 10, 12, 20, 30, 40, 50],
+    "verdict": "PASS"
+  },
+  "independent_artifact_download_sha256": "0818c9a2fb3ff982c334ed46fc18eb30e7aa5f7e3ad363d244d5290a8d368898",
+  "schema": "heavenzfire.iqp.build1-generator-subreceipt.v1",
+  "source": {
+    "artifact_digest": "sha256:0818c9a2fb3ff982c334ed46fc18eb30e7aa5f7e3ad363d244d5290a8d368898",
+    "artifact_digest_verified": true,
+    "artifact_id": 18385749229,
+    "branch": "feat/iqp-vortex-build1-generator-20270101",
+    "commit": "4a44b3501f3b5193ed83d4906c5ff920cae98af9",
+    "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+    "workflow_run_id": 53102180805
+  }
+}
