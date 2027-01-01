@@ -85,7 +85,7 @@ def build(n,density_bp=2500):
     if len(terms)!=len(set(terms)) or any(len(t)!=3 or tuple(sorted(t))!=t for t in terms): raise ValueError("invalid cubic supports")
     adj=primal_graph(n,terms); order,upper=min_fill_order(n,terms)
     pairs={(a,b) for t in terms for a,b in itertools.combinations(t,2)}
-    if not set(itertools.combinations(CORE,2))<=pairs: raise ValueError("K26 witness incomplete")
+    if pairs != set(itertools.combinations(range(n),2)): raise ValueError("complete primal-graph witness incomplete")
     possible=math.comb(n,3)
     obj={"schema":SCHEMA,"version":"iqp-cubic-advantage-candidate-v1","generator_version":VERSION,
       "seed":SEED,"n":n,"density_target_basis_points":density_bp,"bit_order":"qubit_0_most_significant",
@@ -100,8 +100,8 @@ def build(n,density_bp=2500):
       "graph_certificate":{"primal_vertex_count":n,"primal_edge_count":sum(map(len,adj))//2,
         "cubic_term_count":len(terms),"possible_cubic_term_count":possible,
         "cubic_density_numerator":len(terms),"cubic_density_denominator":possible,
-        "treewidth_lower_bound":25,"lower_bound_witness":"K26",
-        "elimination_order":order,"treewidth_upper_bound":upper,"exact_treewidth":"NOT_COMPUTED"},
+        "treewidth_lower_bound":n-1,"lower_bound_witness":"K_n_primal_complete","primal_complete_witness":list(range(n)),
+        "elimination_order":order,"treewidth_upper_bound":upper,"exact_treewidth":n-1},
       "coefficient_policy":"sha256-domain-separated-integer-phase-k-mod-9","circuit_sha256":""}
     unsigned=dict(obj); unsigned.pop("circuit_sha256"); obj["circuit_sha256"]=sha(canonical_bytes(unsigned))
     return obj

@@ -64,15 +64,17 @@ def verify(c):
     if len(terms)*4<possible:raise ValueError("cubic density below 0.25")
     if c.get("core_clique_witness")!=list(CORE):raise ValueError("K26 witness mismatch")
     pairs={(a,b) for t in terms for a,b in itertools.combinations(t,2)}
-    if not set(itertools.combinations(CORE,2))<=pairs:raise ValueError("K26 primal clique witness invalid")
+    if pairs!=set(itertools.combinations(range(n),2)):raise ValueError("complete K_n primal witness invalid")
     cert=c["graph_certificate"]
-    if cert.get("treewidth_lower_bound")!=25:raise ValueError("treewidth lower bound mismatch")
+    if cert.get("primal_complete_witness")!=list(range(n)):raise ValueError("complete primal witness mismatch")
+    if cert.get("primal_edge_count")!=math.comb(n,2):raise ValueError("primal graph edge count mismatch")
+    if cert.get("treewidth_lower_bound")!=n-1 or cert.get("exact_treewidth")!=n-1:raise ValueError("exact treewidth certificate mismatch")
     upper=replay_width(n,terms,cert.get("elimination_order",[]))
-    if upper!=cert.get("treewidth_upper_bound"):raise ValueError("treewidth upper bound replay mismatch")
+    if upper!=cert.get("treewidth_upper_bound") or upper!=n-1:raise ValueError("treewidth upper bound replay mismatch")
     unsigned=dict(c);claimed=unsigned.pop("circuit_sha256",None)
     if sha(canonical(unsigned))!=claimed:raise ValueError("circuit hash mismatch")
     return {"n":n,"density_target_basis_points":bp,"terms":len(terms),"possible_terms":possible,
-      "treewidth_lower_bound":25,"treewidth_upper_bound":upper,"circuit_sha256":claimed,"status":"PASS"}
+      "treewidth_lower_bound":n-1,"treewidth_upper_bound":upper,"exact_treewidth":n-1,"circuit_sha256":claimed,"status":"PASS"}
 def main():
     p=argparse.ArgumentParser();p.add_argument("--contracts",default="cubic-candidate-contracts.json");p.add_argument("--receipt",default="cubic-candidate-receipt.json");a=p.parse_args()
     bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"));rows=[verify(c) for c in bundle["circuits"]]

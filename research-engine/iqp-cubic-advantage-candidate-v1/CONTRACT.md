@@ -17,13 +17,13 @@ The meanings of a and delta were supplied as numeric targets but no mathematical
 
 ## Deterministic cubic generator
 
-The versioned generator creates a 3-uniform hypergraph. The first 26 vertices form a complete 3-uniform core: every triple among vertices 0..25 is included. Its primal graph therefore contains K26, certifying treewidth >=25. Remaining terms are selected by SHA-256 rank from the remaining triples until the density threshold is met. This construction is a structural witness, not evidence that the resulting IQP distribution is hard to sample.
+The versioned generator creates a 3-uniform hypergraph. The generator includes the 300 triples (i,j,25) for every 0<=i<j<25, which cover every pair among vertices 0..25 and certify a K26 primal subgraph. Remaining terms are selected by SHA-256 rank until the requested density is met. For all nine frozen n/density combinations in this version, the resulting primal graph is independently verified to be the complete graph K_n. Therefore its exact graph treewidth is n-1 (29, 39 or 49); the independent elimination ordering supplies a matching upper-bound certificate. This is a graph-structure result, not evidence that the resulting IQP distribution is hard to sample.
 
 Each triple receives an integer phase label in [0, 8] from a domain-separated SHA-256 derivation. The phase labels are deterministic contract identifiers; physical angle semantics must be fixed in the device protocol before hardware use. The generator uses integer-only circuit fields, RFC 8785-compatible canonical JSON for the supported JSON subset, and SHA-256 identity.
 
 ## Treewidth certification
 
-The primal graph joins two vertices when they occur together in at least one cubic term. The lower-bound certificate is the explicit 26-vertex clique witness, independently checked by verifying that every pair in the witness co-occurs in at least one term. A deterministic min-fill elimination ordering is also emitted; its maximum live-neighborhood size is a valid treewidth upper bound. The verifier independently checks the lower-bound witness and replays the elimination order. No heuristic point estimate is mislabeled as an exact treewidth computation.
+The primal graph joins two vertices when they occur together in at least one cubic term. The lower-bound certificate is the full K_n primal graph: the verifier checks that every unordered vertex pair occurs together in at least one cubic term. A deterministic min-fill elimination ordering is emitted and replayed as an upper-bound certificate. Since the primal graph is complete, the exact treewidth is n-1; the independently replayed elimination width must match it.
 
 ## Anticoncentration estimator
 

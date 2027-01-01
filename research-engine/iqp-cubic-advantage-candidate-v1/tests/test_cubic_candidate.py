@@ -14,7 +14,8 @@ class CandidateTests(unittest.TestCase):
   for n in g.SIZES:
    t=[tuple(x["vertices"]) for x in g.build(n)["cubic_terms"]]
    pairs={(a,b) for q in t for a,b in itertools.combinations(q,2)}
-   self.assertTrue(set(itertools.combinations(range(26),2))<=pairs)
+   self.assertEqual(pairs,set(itertools.combinations(range(n),2)))
+   self.assertEqual(g.build(n)["graph_certificate"]["exact_treewidth"],n-1)
  def test_elimination_upper_bound(self):
   for n in g.SIZES:
    c=g.build(n);order,width=g.min_fill_order(n,[tuple(x["vertices"]) for x in c["cubic_terms"]])
