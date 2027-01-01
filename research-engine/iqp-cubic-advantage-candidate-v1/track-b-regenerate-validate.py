@@ -12,7 +12,7 @@ for n in (29, 39, 49):
     for a, b, c in triples:
         pairs.update(((a,b),(a,c),(b,c)))
     assert pairs == set(itertools.combinations(range(n), 2)), (n, len(pairs))
-    terms = [{'support': list(t), 'phase': gen.phase_for(n, 2500, t)} for t in triples]
+    terms = [{'support': list(t), 'phase': gen.phase_for(t)} for t in triples]
     payload = {'n': n, 'exact_treewidth': n - 1, 'density_ppm': 2500, 'terms': terms}
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     out.append({'n': n, 'exact_treewidth': n - 1, 'terms': len(terms), 'primal_pairs': len(pairs), 'sha256': digest})
