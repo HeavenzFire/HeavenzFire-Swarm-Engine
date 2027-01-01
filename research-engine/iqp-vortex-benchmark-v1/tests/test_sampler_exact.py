@@ -11,7 +11,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sampler_exact import (exact_probabilities, sample_exact, select_n20_contract,\n                           verify_contract_identity)
+from sampler_exact import (exact_probabilities, sample_exact, select_n20_contract,
+                           verify_contract_identity)
 
 GENERATOR_SPEC = importlib.util.spec_from_file_location(
     "frozen_vortex_generator", ROOT / "vortex-generator.py"
