@@ -32,7 +32,7 @@ npm run test:research
 Equivalent direct command:
 
 ```sh
-node --test research-engine/core/*.test.mjs
+node --test research-engine/core/*.test.mjs research-engine/verifier/*.test.mjs
 ```
 
 ## Verification protocol
