@@ -38,7 +38,9 @@ def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
 
 def _split_pair(block: np.ndarray, chi: int):
     dl, _, _, dr = block.shape
-    matrix = block.reshape(dl * 2, 2 * dr)
+    matrix = np.ascontiguousarray(block).reshape(dl * 2, 2 * dr)
+    if not np.isfinite(matrix).all():
+        raise FloatingPointError("non-finite values reached SWAP SVD")
     u, s, vh = np.linalg.svd(matrix, full_matrices=False)
     rank = min(chi, len(s))
     loss = float(np.sum(s[rank:] ** 2))
@@ -77,9 +79,13 @@ def _apply_local(tensors, start, width, theta, chi):
     phase = np.ones((2,) * width, dtype=np.complex128)
     phase[(1,) * width] = np.exp(1j * theta)
     shaped *= phase.reshape((1,) + (2,) * width + (1,))
-    remainder = shaped.reshape(dl * 2, -1)
+    remainder = np.ascontiguousarray(shaped).reshape(dl * 2, -1)
+    if not np.isfinite(remainder).all():
+        raise FloatingPointError("non-finite values reached gate SVD")
     left_dim, replacement, loss = dl, [], 0.0
     for index in range(width - 1):
+        if not np.isfinite(remainder).all():
+            raise FloatingPointError("non-finite values reached gate SVD")
         u, s, vh = np.linalg.svd(remainder, full_matrices=False)
         rank = min(chi, len(s))
         loss += float(np.sum(s[rank:] ** 2))
