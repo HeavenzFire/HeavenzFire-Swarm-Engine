@@ -12,28 +12,41 @@ SIZES = (4, 6, 8, 10, 12, 20, 30, 40, 50)
 WORD = (1, 2, 4, 8, 7, 5, 3, 6)
 MATERIAL = (1, 2, 4, 8, 7, 5)
 OSCILLATION = (3, 6)
-GENERATOR_VERSION = "hf-iqp-vortex-generator/1.0.0"
+GENERATOR_VERSION = "hf-iqp-vortex-generator/1.0.1"
 SCHEMA = "heavenzfire.iqp-quadratic-circuit/1"
+MAX_SAFE_INTEGER = (1 << 53) - 1
 
 
 def jcs_bytes(value):
-    """RFC 8785-compatible subset: this schema permits ASCII keys and integer values only."""
-    def check(node):
+    """RFC 8785 JCS for the contract's JSON subset (safe integers, NFC strings)."""
+    def normalize(node):
         if isinstance(node, float):
             raise TypeError("JCS circuit contracts forbid floating-point values")
-        if isinstance(node, str) and unicodedata.normalize("NFC", node) != node:
-            raise ValueError("JCS strings must be NFC-normalized")
+        if isinstance(node, str):
+            if unicodedata.normalize("NFC", node) != node:
+                raise ValueError("JCS strings must be NFC-normalized")
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in node):
+                raise ValueError("JCS strings cannot contain unpaired surrogates")
+            return node
         if isinstance(node, dict):
             if not all(isinstance(k, str) for k in node):
                 raise TypeError("object keys must be strings")
-            for k, v in node.items():
-                check(k); check(v)
-        elif isinstance(node, (list, tuple)):
-            for item in node: check(item)
-        elif node is not None and not isinstance(node, (str, int, bool)):
-            raise TypeError("unsupported JCS value")
-    check(value)
-    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+            ordered = {}
+            for key in sorted(node, key=lambda k: k.encode("utf-16-be")):
+                normalize(key)
+                ordered[key] = normalize(node[key])
+            return ordered
+        if isinstance(node, list):
+            return [normalize(item) for item in node]
+        if isinstance(node, int) and not isinstance(node, bool):
+            if abs(node) > MAX_SAFE_INTEGER:
+                raise ValueError("JCS integer is outside the interoperable IEEE-754 safe range")
+            return node
+        if node is None or isinstance(node, bool):
+            return node
+        raise TypeError("unsupported JCS value")
+    normalized = normalize(value)
+    return json.dumps(normalized, ensure_ascii=False, sort_keys=False,
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 

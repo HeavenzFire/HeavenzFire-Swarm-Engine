@@ -1,6 +1,5 @@
 import copy
 import importlib.util
-import json
 import unittest
 from pathlib import Path
 
@@ -47,10 +46,33 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
         self.assertEqual(gen.jcs_bytes(a), gen.jcs_bytes(b))
         self.assertEqual(a["circuit_sha256"], b["circuit_sha256"])
 
-    def test_jcs_key_order_is_irrelevant(self):
+    def test_jcs_ascii_key_order_is_canonical(self):
         a = {"z": 1, "a": {"y": 2, "b": 3}}
         b = {"a": {"b": 3, "y": 2}, "z": 1}
-        self.assertEqual(gen.jcs_bytes(a), gen.jcs_bytes(b))
+        self.assertEqual(gen.jcs_bytes(a), ver.canonical(b))
+
+    def test_jcs_utf16_property_order(self):
+        value = {"\ue000": 2, "\U00010000": 1}
+        expected = '{"𐀀":1,"":2}'.encode("utf-8")
+        self.assertEqual(gen.jcs_bytes(value), expected)
+        self.assertEqual(ver.canonical(value), expected)
+
+    def test_jcs_string_escaping(self):
+        value = {"s": '\b\t\n\f\r"\\', "currency": "€"}
+        expected = '{"currency":"€","s":"\\b\\t\\n\\f\\r\\"\\\\"}'.encode("utf-8")
+        self.assertEqual(gen.jcs_bytes(value), expected)
+        self.assertEqual(ver.canonical(value), expected)
+
+    def test_jcs_rejects_unsafe_or_noncanonical_values(self):
+        for canonicalizer in (gen.jcs_bytes, ver.canonical):
+            with self.assertRaises(ValueError):
+                canonicalizer({"n": 9007199254740992})
+            with self.assertRaises(ValueError):
+                canonicalizer({"s": "e\u0301"})
+            with self.assertRaises(ValueError):
+                canonicalizer({"s": "\ud800"})
+            with self.assertRaises(TypeError):
+                canonicalizer({"n": 1.0})
 
     def test_circuit_field_mutation_changes_identity(self):
         original = gen.build_contract(12)

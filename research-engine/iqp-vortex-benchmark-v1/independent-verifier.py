@@ -5,6 +5,9 @@ import argparse
 import copy
 import hashlib
 import json
+import re
+import subprocess
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -12,25 +15,41 @@ SEED = "HEAVENZFIRE-IQP-VORTEX-BENCHMARK-V1-20261231"
 SIZES = [4, 6, 8, 10, 12, 20, 30, 40, 50]
 LABELS = [1, 2, 4, 8, 7, 5, 3, 6]
 MATERIAL_LABELS = {1, 2, 4, 8, 7, 5}
-VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.1"
+VERIFY_VERSION = "hf-iqp-independent-regenerator/1.0.2"
+SAFE_INT = 9007199254740991
+ROOT = Path(__file__).resolve().parent
 
 
 def canonical(value):
-    def walk(x):
+    """Independent RFC 8785 implementation for safe-integer/NFC contract JSON."""
+    def visit(x):
         if isinstance(x, float):
             raise ValueError("floating-point value forbidden")
-        if isinstance(x, str) and unicodedata.normalize("NFC", x) != x:
-            raise ValueError("non-NFC string")
+        if isinstance(x, str):
+            if unicodedata.normalize("NFC", x) != x:
+                raise ValueError("non-NFC string")
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in x):
+                raise ValueError("unpaired surrogate")
+            return x
         if isinstance(x, dict):
-            for key, val in x.items():
-                if not isinstance(key, str): raise ValueError("non-string key")
-                walk(key); walk(val)
-        elif isinstance(x, list):
-            for val in x: walk(val)
-        elif x is not None and not isinstance(x, (str, int, bool)):
-            raise ValueError("unsupported JSON type")
-    walk(value)
-    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+            if any(not isinstance(k, str) for k in x):
+                raise ValueError("non-string key")
+            result = {}
+            for key in sorted(x.keys(), key=lambda item: item.encode("utf-16-be")):
+                visit(key)
+                result[key] = visit(x[key])
+            return result
+        if isinstance(x, list):
+            return [visit(item) for item in x]
+        if isinstance(x, int) and not isinstance(x, bool):
+            if abs(x) > SAFE_INT:
+                raise ValueError("integer outside IEEE-754 safe range")
+            return x
+        if x is None or isinstance(x, bool):
+            return x
+        raise ValueError("unsupported JSON type")
+    normalized = visit(value)
+    return json.dumps(normalized, ensure_ascii=False, sort_keys=False,
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
@@ -58,8 +77,7 @@ def regenerate(size):
             cycle.add((x, y) if x < y else (y, x))
     paired = set()
     for start in range(0, size - (size % 8), 8):
-        x, y = start + 6, start + 7
-        paired.add((x, y))
+        paired.add((start + 6, start + 7))
     edge_list = sorted(cycle | paired)
     cycle_list = sorted(cycle)
     pair_list = sorted(paired)
@@ -100,39 +118,33 @@ def verify_contract(contract):
     forbidden = {"cubic_terms", "T", "triple_phase_k", "cubic_density"} & set(contract)
     if forbidden:
         raise ValueError("Build-1 verifier rejects Build-2 fields: " + ",".join(sorted(forbidden)))
-    n = contract.get("n")
-    expected = regenerate(n)
+    expected = regenerate(contract.get("n"))
     if canonical(contract) != canonical(expected):
-        raise ValueError(f"independent regeneration mismatch at n={n}")
-    unhashed = copy.deepcopy(contract)
-    claimed = unhashed.pop("circuit_sha256", None)
-    if claimed != digest(canonical(unhashed)):
-        raise ValueError(f"circuit hash mismatch at n={n}")
+        raise ValueError(f"independent regeneration mismatch at n={contract.get('n')}")
+    unsigned = copy.deepcopy(contract)
+    claimed = unsigned.pop("circuit_sha256", None)
+    if claimed != digest(canonical(unsigned)):
+        raise ValueError(f"circuit hash mismatch at n={contract.get('n')}")
     return True
 
 
 def verify_bundle(bundle):
-    if bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
+    if not isinstance(bundle, dict) or bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
         raise ValueError("unknown bundle schema")
     circuits = bundle.get("circuits")
     if not isinstance(circuits, list) or [c.get("n") for c in circuits] != SIZES:
         raise ValueError("bundle must contain all nine frozen sizes in order")
-    rows = []
-    discrepancies = []
+    rows, discrepancies = [], []
     for circuit in circuits:
         try:
             verify_contract(circuit)
             raw = canonical(circuit)
             rows.append({
                 "n": circuit["n"],
-                "vertex_labels": circuit["vertex_labels"],
-                "edge_classes": circuit["edge_classes"],
-                "edges": circuit["edges"],
-                "one_body_phase_k": circuit["one_body_phase_k"],
-                "two_body_phase_k": circuit["two_body_phase_k"],
-                "edge_count": len(circuit["edges"]),
+                "canonical_bytes": len(raw),
                 "canonical_bytes_sha256": digest(raw),
                 "circuit_sha256": circuit["circuit_sha256"],
+                "edge_count": len(circuit["edges"]),
                 "byte_identical": True
             })
         except Exception as exc:
@@ -140,44 +152,59 @@ def verify_bundle(bundle):
     return rows, discrepancies
 
 
+def execute_required_tests():
+    command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
+    try:
+        result = subprocess.run(command, cwd=str(ROOT), capture_output=True, text=True, check=False)
+    except OSError as exc:
+        return {"status": "NOT_RUN", "return_code": None, "test_count": None,
+                "command": command, "output_sha256": None, "reason": str(exc)}
+    output = result.stdout + "\n" + result.stderr
+    match = re.search(r"Ran (\d+) tests?", output)
+    count = int(match.group(1)) if match else None
+    status = "PASS" if result.returncode == 0 and count is not None else "FAIL"
+    return {"status": status, "return_code": result.returncode, "test_count": count,
+            "command": command, "output_sha256": digest(output.encode("utf-8")),
+            "reason": None if status == "PASS" else "Test process failed or unittest summary was missing."}
+
+
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--contract", required=True)
-    p.add_argument("--receipt", required=True)
-    p.add_argument("--tests-passed", action="store_true")
-    args = p.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--contract", required=True)
+    parser.add_argument("--receipt", required=True)
+    args = parser.parse_args()
+    test_execution = execute_required_tests()
     bundle = json.loads(Path(args.contract).read_text(encoding="utf-8"))
     rows, discrepancies = verify_bundle(bundle)
     all_identical = len(rows) == len(SIZES) and not discrepancies
-    tests_ok = args.tests_passed
-    verdict = "PASS" if all_identical and tests_ok else ("FAIL" if discrepancies else "ABSTAIN")
+    verdict = ("PASS" if all_identical and test_execution["status"] == "PASS"
+               else "FAIL" if discrepancies or test_execution["status"] == "FAIL"
+               else "ABSTAIN")
     receipt = {
         "schema": "heavenzfire.iqp-vortex-generator-verification-receipt/1",
         "experiment_family": "iqp_quadratic",
         "build_scope": "Build 1 deterministic contract generation only",
         "seed": SEED,
         "sizes": SIZES,
-        "generator_version": "hf-iqp-vortex-generator/1.0.0",
+        "generator_version": "hf-iqp-vortex-generator/1.0.1",
         "independent_verifier_version": VERIFY_VERSION,
-        "test_execution": {
-            "status": "PASS" if tests_ok else "NOT_RUN",
-            "command": "python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -v",
-            "test_count": 10 if tests_ok else None
-        },
+        "test_execution": test_execution,
         "per_size": rows,
         "byte_identical_for_every_size": all_identical,
         "discrepancies": discrepancies,
         "verdict": verdict,
         "verdict_reason": (
-            "Independent regeneration is byte-identical for all nine frozen sizes and CI test suite passed."
+            "Independent regeneration is byte-identical for all nine frozen sizes and the verifier-executed test suite passed."
             if verdict == "PASS" else
-            "A deterministic contract or hash mismatch was found." if verdict == "FAIL" else
-            "Independent regeneration passed, but required test execution was not attested."
+            "A deterministic contract, hash, or required test check failed." if verdict == "FAIL" else
+            "Required test execution was unavailable; no PASS is permitted."
         )
     }
     Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
     print(json.dumps({"verdict": verdict, "sizes_verified": len(rows),
+                      "test_status": test_execution["status"],
+                      "test_count": test_execution["test_count"],
                       "discrepancies": discrepancies}, sort_keys=True))
     if verdict != "PASS":
         raise SystemExit(1)
