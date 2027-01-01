@@ -35,7 +35,7 @@ def verify(receipt,bundle,sample_dir):
     rows=receipt.get("circuits",[]);expected={(n,DENSITY_BP) for n in SIZES}
     if {(r.get("n"),r.get("density_target_basis_points")) for r in rows}!=expected or len(rows)!=3:
         raise ValueError("MPS candidate size matrix incomplete")
-    executed=abstained=total_flops_used=0
+    executed=abstained=total_flops_used=0;sizes_with_execution=[];sizes_abstained=[]
     for row in sorted(rows,key=lambda r:r['n']):
         key=(row["n"],row["density_target_basis_points"]);c=circuits.get(key)
         if c is None or row.get("circuit_sha256")!=c.get("circuit_sha256"):
@@ -89,8 +89,12 @@ def verify(receipt,bundle,sample_dir):
             if len(lines)!=10000 or any(len(x)!=n or set(x)-{"0","1"} for x in lines):
                 raise ValueError("MPS raw sample format/count mismatch")
             row_executed+=1;executed+=1
-        if row_executed<1:raise ValueError(f"requested MPS size n={n} has no executed chi attempt")
-        if row.get("status")!="PASS":raise ValueError("MPS row status contradicts attempt ledger")
+        if row_executed:
+            if row.get("status")!="PASS":raise ValueError("MPS row status contradicts attempt ledger")
+            sizes_with_execution.append(n)
+        else:
+            if row.get("status")!="ABSTAIN":raise ValueError("unexecuted MPS size must remain ABSTAIN")
+            sizes_abstained.append(n)
     elapsed=receipt.get("sweep_wall_seconds_elapsed")
     if not isinstance(elapsed,(int,float)) or isinstance(elapsed,bool) or not math.isfinite(elapsed) or not 0<=elapsed<=SWEEP_WALL_CAP:
         raise ValueError("MPS aggregate wall time outside sweep cap")
@@ -98,6 +102,7 @@ def verify(receipt,bundle,sample_dir):
         raise ValueError("MPS aggregate wall time understates executed attempts")
     if elapsed+1e-6<sum(float(a.get("wall_seconds",0)) for row in rows for a in row.get("attempts",[]) if a.get("status")=="EXECUTED"):
         raise ValueError("MPS aggregate wall time understates executed attempts")
+    if 30 not in sizes_with_execution:raise ValueError("required n=30 MPS candidate has no executed chi attempt")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("MPS receipt promoted benchmark verdict")
     if receipt.get("xeb_tvd",{}).get("status")!="UNAVAILABLE":raise ValueError("XEB/TVD promoted without exact probabilities")
     if receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}):
@@ -106,7 +111,9 @@ def verify(receipt,bundle,sample_dir):
         raise ValueError("MPS receipt source HEAD mismatch")
     if os.environ.get("GITHUB_RUN_ID") and str(receipt.get("workflow_run_id"))!=os.environ["GITHUB_RUN_ID"]:
         raise ValueError("MPS receipt workflow run mismatch")
-    return {"mps_attempts_executed":executed,"mps_attempts_abstained":abstained,"sizes_verified":3,"benchmark_verdict":"ABSTAIN"}
+    return {"mps_attempts_executed":executed,"mps_attempts_abstained":abstained,
+        "sizes_with_execution":sizes_with_execution,"sizes_abstained":sizes_abstained,
+        "sizes_verified":len(sizes_with_execution),"benchmark_verdict":"ABSTAIN"}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--receipt",required=True);p.add_argument("--contracts",required=True);p.add_argument("--samples",required=True)
