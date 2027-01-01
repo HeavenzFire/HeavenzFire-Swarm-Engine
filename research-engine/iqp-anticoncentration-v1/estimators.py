@@ -1,0 +1,182 @@
+"""Fail-closed IQP anticoncentration estimators.
+
+The second-moment anticoncentration statistic is
+    A = 2**n * sum_x p(x)**2.
+For samples X_i drawn from p, mean(2**n * p(X_i)) is an unbiased estimator.
+
+The project label a_{1/10} is deliberately NOT assigned a formula here:
+its mathematical definition and the role of delta=0.15 were not present
+in the frozen protocol evidence. Guessing either would make a receipt
+scientifically non-reproducible.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+import math
+import random
+from typing import Iterable, Sequence
+
+
+@dataclass(frozen=True)
+class Estimate:
+    metric: str
+    value: float
+    ci95_low: float | None
+    ci95_high: float | None
+    n_qubits: int
+    sample_count: int
+    method: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class InputError(ValueError):
+    """Invalid or internally inconsistent estimator input."""
+
+
+class DefinitionUnavailable(RuntimeError):
+    """A requested metric has no frozen mathematical definition."""
+
+
+def _validate_distribution(probabilities: Sequence[float]) -> tuple[float, ...]:
+    if not probabilities:
+        raise InputError("probability vector must not be empty")
+    values = tuple(float(p) for p in probabilities)
+    if any(not math.isfinite(p) or p < 0.0 for p in values):
+        raise InputError("probabilities must be finite and nonnegative")
+    total = math.fsum(values)
+    if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=5e-12):
+        raise InputError(f"probabilities must sum to 1 (observed {total:.17g})")
+    return values
+
+
+def exact_anticoncentration(probabilities: Sequence[float]) -> Estimate:
+    """Compute 2**n * sum(p**2) from a complete 2**n distribution."""
+    p = _validate_distribution(probabilities)
+    size = len(p)
+    if size & (size - 1):
+        raise InputError("complete distribution length must be a power of two")
+    n = size.bit_length() - 1
+    value = size * math.fsum(x * x for x in p)
+    return Estimate("anticoncentration_second_moment", value, value, value,
+                    n, size, "exact_full_distribution")
+
+
+def _percentile(sorted_values: Sequence[float], q: float) -> float:
+    if not sorted_values:
+        raise InputError("cannot compute percentile of empty data")
+    position = (len(sorted_values) - 1) * q
+    lo = int(math.floor(position))
+    hi = int(math.ceil(position))
+    if lo == hi:
+        return sorted_values[lo]
+    weight = position - lo
+    return sorted_values[lo] * (1.0 - weight) + sorted_values[hi] * weight
+
+
+def sampled_anticoncentration(
+    n_qubits: int,
+    sampled_probabilities: Iterable[float],
+    *,
+    bootstrap_replicates: int = 2000,
+    seed: int = 0,
+) -> Estimate:
+    """Estimate A from p(x_i) for IID samples x_i~p and percentile bootstrap CI.
+
+    The probability values must come from an independent, versioned oracle.
+    This function does not produce or validate that oracle.
+    """
+    if isinstance(n_qubits, bool) or not isinstance(n_qubits, int) or n_qubits < 1:
+        raise InputError("n_qubits must be a positive integer")
+    if isinstance(bootstrap_replicates, bool) or not isinstance(bootstrap_replicates, int) or bootstrap_replicates < 200:
+        raise InputError("bootstrap_replicates must be an integer >= 200")
+    raw = tuple(float(p) for p in sampled_probabilities)
+    if not raw:
+        raise InputError("at least one sampled oracle probability is required")
+    if any(not math.isfinite(p) or p <= 0.0 or p > 1.0 for p in raw):
+        raise InputError("sampled probabilities must be finite and in (0, 1]")
+    scale = float(1 << n_qubits)
+    observations = tuple(scale * p for p in raw)
+    estimate = math.fsum(observations) / len(observations)
+
+    rng = random.Random(seed)
+    count = len(observations)
+    boot = []
+    for _ in range(bootstrap_replicates):
+        boot.append(math.fsum(observations[rng.randrange(count)] for _ in range(count)) / count)
+    boot.sort()
+    return Estimate("anticoncentration_second_moment", estimate,
+                    _percentile(boot, 0.025), _percentile(boot, 0.975),
+                    n_qubits, count, "iid_p_samples_percentile_bootstrap")
+
+
+def estimate_a_1_10(*_args, **_kwargs) -> Estimate:
+    """Fail closed until the frozen a_{1/10} formula is supplied."""
+    raise DefinitionUnavailable(
+        "a_{1/10} formula, sampling measure, and delta=0.15 semantics are not frozen"
+    )
+
+
+def evaluate_receipt(receipt: dict | None) -> dict:
+    """PASS only with all measured gates and frozen definitions; otherwise ABSTAIN."""
+    blockers: list[str] = []
+    failures: list[str] = []
+    if receipt is None:
+        return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
+                "verdict": "NOT RUN", "blockers": ["No measurement receipt supplied."],
+                "failures": []}
+    if not isinstance(receipt, dict) or receipt.get("schema") != "heavenzfire.iqp.anticoncentration-receipt.v1":
+        return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
+                "verdict": "FAIL", "blockers": [],
+                "failures": ["Invalid receipt schema."]}
+
+    graph = receipt.get("graph", {})
+    if not isinstance(graph, dict):
+        blockers.append("Graph evidence missing.")
+    else:
+        tw = graph.get("treewidth_lower_bound")
+        density = graph.get("cubic_density")
+        if not isinstance(tw, int) or isinstance(tw, bool) or tw < 25:
+            blockers.append("Independently verified treewidth lower bound >=25 is missing.")
+        if not isinstance(density, (int, float)) or isinstance(density, bool) or density < 0.25:
+            blockers.append("Measured cubic density >=0.25 is missing.")
+        if graph.get("nested_cubic") is not False:
+            blockers.append("Independent nested-cubic exclusion is missing or failed.")
+
+    metrics = receipt.get("metrics", {})
+    if not isinstance(metrics, dict):
+        blockers.append("Metric evidence missing.")
+    else:
+        anti = metrics.get("anticoncentration")
+        if not isinstance(anti, dict) or anti.get("measured") is not True:
+            blockers.append("Anticoncentration measurement is NOT RUN.")
+        elif not isinstance(anti.get("value"), (int, float)) or isinstance(anti.get("value"), bool):
+            blockers.append("Anticoncentration numeric result missing.")
+        elif not math.isclose(float(anti["value"]), 2.0, rel_tol=0.0, abs_tol=0.15):
+            failures.append("Measured anticoncentration is outside 2.000 ± 0.15.")
+        a_metric = metrics.get("a_1_10")
+        if not isinstance(a_metric, dict) or a_metric.get("measured") is not True:
+            blockers.append("a_{1/10} measurement is NOT RUN.")
+        elif not isinstance(a_metric.get("value"), (int, float)) or isinstance(a_metric.get("value"), bool):
+            blockers.append("a_{1/10} numeric result missing.")
+        elif not math.isclose(float(a_metric["value"]), 0.498, rel_tol=0.0, abs_tol=0.15):
+            failures.append("Measured a_{1/10} is outside 0.498 ± 0.15.")
+        if not isinstance(metrics.get("a_1_10_definition_sha256"), str):
+            blockers.append("Frozen a_{1/10} definition hash missing.")
+
+    mps = receipt.get("mps_chi4096", {})
+    if not isinstance(mps, dict) or mps.get("measured") is not True:
+        blockers.append("MPS chi=4096 baseline measurement is NOT RUN.")
+    elif mps.get("chi") != 4096 or not isinstance(mps.get("receipt_sha256"), str):
+        blockers.append("MPS chi=4096 receipt or exact bond-dimension identity missing.")
+
+    if receipt.get("n") not in (30, 40, 50):
+        blockers.append("Primary n must be one of 30, 40, or 50; n=20 is calibration only.")
+    if not isinstance(receipt.get("independent_verifier_sha256"), str):
+        blockers.append("Independent verifier identity/hash missing.")
+
+    verdict = "FAIL" if failures else ("ABSTAIN" if blockers else "PASS")
+    return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
+            "verdict": verdict, "blockers": blockers, "failures": failures,
+            "interpretation": "Benchmark-gate verdict only; not a quantum-advantage claim."}
