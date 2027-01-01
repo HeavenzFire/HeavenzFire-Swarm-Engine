@@ -196,6 +196,46 @@ class DefinitionAndReceiptTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "FAIL")
         self.assertTrue(any("MPS reached" in x for x in result["failures"]))
 
+    def test_definition_audit_receipt_keeps_a_delta_and_a2_gates_separate(self):
+        receipt = json.loads((ROOT / "definition-audit-receipt.json").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["overall_verdict"], "ABSTAIN")
+        self.assertEqual(receipt["gates"]["a_1_10"]["verdict"], "ABSTAIN")
+        self.assertEqual(receipt["gates"]["delta"]["verdict"], "ABSTAIN")
+        self.assertEqual(receipt["gates"]["anticoncentration_A2"]["measurement_status"], "NOT RUN")
+        self.assertEqual(receipt["gates"]["anticoncentration_A2"]["target_acceptance_verdict"], "ABSTAIN")
+        self.assertTrue(receipt["gates"]["anticoncentration_A2"]["separate_from_a_and_delta"])
+
+    def test_verdict_exposes_separate_gate_statuses_when_no_measurement_exists(self):
+        result = estimators.evaluate_receipt({
+            "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
+            "n": 30, "graph": {}, "metrics": {}, "mps_screening": {}
+        })
+        self.assertEqual(result["gate_verdicts"]["a_1_10"], "ABSTAIN")
+        self.assertEqual(result["gate_verdicts"]["delta"], "ABSTAIN")
+        self.assertEqual(result["gate_verdicts"]["anticoncentration_A2_measurement"], "NOT RUN")
+        self.assertEqual(result["gate_verdicts"]["anticoncentration_A2_target_acceptance"], "ABSTAIN")
+
+    def test_a2_record_does_not_promote_a_or_delta_or_target_acceptance(self):
+        result = estimators.evaluate_receipt({
+            "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
+            "n": 30, "graph": {},
+            "metrics": {
+                "anticoncentration": {"measured": True, "value": 2.0, "sample_count": 1000},
+                "iid_provenance_sha256": "a" * 64
+            },
+            "mps_screening": {}
+        })
+        self.assertEqual(result["gate_verdicts"]["anticoncentration_A2_measurement"], "RECORDED_UNVERIFIED")
+        self.assertEqual(result["gate_verdicts"]["anticoncentration_A2_target_acceptance"], "ABSTAIN")
+        self.assertEqual(result["gate_verdicts"]["a_1_10"], "ABSTAIN")
+        self.assertEqual(result["gate_verdicts"]["delta"], "ABSTAIN")
+
+    def test_candidate_contract_uses_unordered_pair_count_not_pairs_of_pairs(self):
+        candidate = (ROOT.parent / "iqp-cubic-advantage-candidate-v1" / "CONTRACT.md").read_text(encoding="utf-8")
+        self.assertIn("K = sum_x C(N_x,2)", candidate)
+        self.assertIn("A2_hat = 2^n * 2K / (N(N-1))", candidate)
+        self.assertNotIn("C(N_collisions,2)", candidate)
+
     def test_contract_explicitly_marks_unknown_formula(self):
         contract = json.loads((ROOT / "contract.json").read_text(encoding="utf-8"))
         self.assertIsNone(contract["a_1_10_definition"])
