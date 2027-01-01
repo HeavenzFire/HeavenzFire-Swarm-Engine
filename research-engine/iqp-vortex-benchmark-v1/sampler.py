@@ -59,7 +59,7 @@ def _cpu_model():
     return platform.processor() or None
 
 
-def _cpu_seconds():
+def _cpu_seconds():  # measured over the same window as the wall-clock duration
     if resource is None:
         return None
     usage = resource.getrusage(resource.RUSAGE_SELF)
