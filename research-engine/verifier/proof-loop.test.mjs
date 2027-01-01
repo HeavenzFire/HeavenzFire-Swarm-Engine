@@ -60,6 +60,7 @@ function executeAndVerify(reportedTreewidth) {
   });
   return {
     receipt,
+    rawOutput,
     receiptIntegrity: independentlyVerifyReceipt(receipt).valid,
     independentlyComputedTreewidth: independent.treewidth,
     reportedTreewidth,
@@ -94,7 +95,9 @@ test("end-to-end proof loop passes a correct result and rejects a self-consisten
     correct_result: {
       independently_computed_treewidth: correct.independentlyComputedTreewidth,
       verdict: correct.receipt.verdict,
-      receipt_hash: correct.receipt.receipt_hash
+      receipt_hash: correct.receipt.receipt_hash,
+      receipt: correct.receipt,
+      raw_output: correct.rawOutput
     },
     corrupted_result: {
       reported_treewidth: corrupted.reportedTreewidth,
@@ -102,6 +105,8 @@ test("end-to-end proof loop passes a correct result and rejects a self-consisten
       receipt_integrity_valid: corrupted.receiptIntegrity,
       verdict: corrupted.receipt.verdict,
       receipt_hash: corrupted.receipt.receipt_hash,
+      receipt: corrupted.receipt,
+      raw_output: corrupted.rawOutput,
       discrepancy: corrupted.discrepancy
     },
     acceptance: "REJECT_CORRUPTED_RESULT"
@@ -111,4 +116,7 @@ test("end-to-end proof loop passes a correct result and rejects a self-consisten
   assert.equal(persisted.acceptance, "REJECT_CORRUPTED_RESULT");
   assert.equal(persisted.corrupted_result.discrepancy.observed, 3);
   assert.equal(persisted.corrupted_result.discrepancy.expected, 2);
+  assert.equal(independentlyVerifyReceipt(persisted.correct_result.receipt).valid, true);
+  assert.equal(independentlyVerifyReceipt(persisted.corrupted_result.receipt).valid, true);
+  assert.equal(hashBytes(JSON.stringify(persisted.corrupted_result.raw_output)), persisted.corrupted_result.receipt.raw_output_hash);
 });
