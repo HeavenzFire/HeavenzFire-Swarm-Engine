@@ -1,0 +1,91 @@
+{
+  "schema": "heavenzfire.iqp-cycle6-xeb-tvd-preregistration/1",
+  "cycle": 6,
+  "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+  "branch": "feat/iqp-cycle6-xeb-tvd-prereg-20270101",
+  "base_commit": "82dea451a8e9daefa926b9110cb6dedc6bbea1f6",
+  "provenance": {
+    "review_source": "Perplexity",
+    "review_reference": "d288a8ea",
+    "review_full_sha256": null
+  },
+  "protocol": {
+    "family": "IQP_XEB_TVD",
+    "status": "PREREGISTRATION_ONLY",
+    "n": null,
+    "dimension": "2^n",
+    "oracle": {
+      "required_probability_entries": "2^n",
+      "complete_oracle_required": true,
+      "tolerance": 1e-10,
+      "oracle_file": null,
+      "oracle_sha256": null,
+      "producer": null,
+      "independent_verifier": null,
+      "encoding": null
+    },
+    "estimators": {
+      "xeb": "2^n * mean_i(p_oracle(x_i)) - 1",
+      "tvd": "0.5 * sum_x(abs(empirical_p(x) - oracle_p(x)))",
+      "xeb_variance": "(A3 - A2^2) / m",
+      "A2_definition": null,
+      "A3_definition": null,
+      "tvd_finite_sample_bias": "KNOWN_UPWARD_BIAS; magnitude and correction not established"
+    },
+    "thresholds": null,
+    "small_n_validation": {
+      "status": "MISSING",
+      "tested_sizes": null,
+      "acceptance_criteria": null
+    }
+  },
+  "resource_caps": {
+    "wall_clock_seconds": 3600,
+    "memory_gib": 32,
+    "chi_max": 4096,
+    "unresolved_numeric_caps": [
+      {
+        "value": 10000,
+        "meaning": null,
+        "unit": null
+      },
+      {
+        "value": 3,
+        "meaning": null,
+        "unit": null
+      }
+    ]
+  },
+  "arms": {
+    "MPS": "NOT_RUN",
+    "TN": "NOT_RUN",
+    "Pauli": "NOT_RUN"
+  },
+  "spoofing": {
+    "scope": "RECEIPT_TAMPER_ONLY",
+    "status": "NOT_RUN",
+    "permitted_negative_test": "tamper with a receipt and require independent verification to reject it",
+    "other_spoofing_tests_authorized": false
+  },
+  "execution": {
+    "status": "NOT_RUN",
+    "run_authorized": false,
+    "result_artifacts": null,
+    "measured_metrics": null,
+    "receipt": null
+  },
+  "verdict": "ABSTAIN",
+  "abstain_reasons": [
+    "oracle file, digest, producer, independent verifier, and encoding are unspecified",
+    "A2 and A3 moment definitions are unspecified",
+    "small-n validation and acceptance criteria are missing",
+    "decision thresholds are missing",
+    "TVD finite-sample bias magnitude or validated correction is missing",
+    "execution and arm evidence are absent"
+  ],
+  "authorization": {
+    "run": false,
+    "merge": false,
+    "publish": false
+  }
+}
