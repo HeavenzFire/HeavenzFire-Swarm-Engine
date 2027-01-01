@@ -38,10 +38,10 @@ Let M=[1,2,4,8,7,5]. Let I_M be increasing vertex indices whose labels are in M.
 ### Coefficients
 
 Use SHA-256, domain separated. For a one-body coefficient, hash UTF-8 bytes:
-HF-IQPV1|SEED| + seed + |ONE| + decimal(vertex_index)
+"HF-IQPV1|SEED|" + seed + "|ONE|" + decimal(vertex_index)
 
 For an edge coefficient, hash:
-HF-IQPV1|SEED| + seed + |TWO| + decimal(lower_index) + | + decimal(higher_index)
+"HF-IQPV1|SEED|" + seed + "|TWO|" + decimal(lower_index) + "|" + decimal(higher_index)
 
 Interpret the first eight digest bytes as unsigned big-endian integer q; phase_k=q mod 9. Include every vertex and every edge in the coefficient table, including zero phases. No PRNG, platform RNG, clock, process ID, agent vote, float, or hidden state may affect generation. This expander ensures determinism, not cryptographic unpredictability.
 
@@ -50,7 +50,7 @@ Interpret the first eight digest bytes as unsigned big-endian integer q; phase_k
 Each control is a separate circuit instance and receives its own full contract and hash.
 
 1. Vortex: Section 2 topology and coefficients.
-2. Uniform-topology: m=number of vortex edges. Enumerate every unordered pair (j,k), j<k. Sort by SHA-256 digest of UTF-8 HF-IQPV1|RANDOM-EDGE| + seed + | + decimal(j) + | + decimal(k); digest ties break lexicographically. Select first m. Assign phases using the Section 2 coefficient derivation.
+2. Uniform-topology: m=number of vortex edges. Enumerate every unordered pair (j,k), j<k. Sort by SHA-256 digest of UTF-8 "HF-IQPV1|RANDOM-EDGE|" + seed + "|" + decimal(j) + "|" + decimal(k); digest ties break lexicographically. Select first m. Assign phases using the Section 2 coefficient derivation.
 3. Structured graph: enumerate undirected circulant candidates (j,(j+d) mod n), d=1 then 2, discard self-edges, canonicalize, deduplicate, order by (d,j,lower,higher), select first m, then lexicographically sort. Assign phases using Section 2 coefficient derivation.
 
 Report graph properties, including edge count, degree distribution, connected components, and treewidth estimate. Equal edge count does not imply equal spectral or treewidth properties.
