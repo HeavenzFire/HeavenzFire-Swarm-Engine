@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
 """Verify a grid-minor certificate for a treewidth lower bound.
 
-Input graph JSON:
-  {"vertices": [0, ...], "edges": [[u, v], ...]}
-Certificate JSON:
-  {"schema":"heavenzfire.treewidth.grid-minor/1",
-   "side":25, "branch_sets":[[...], ...]}
-branch_sets are row-major, side*side nonempty, pairwise disjoint connected
-vertex sets. Every horizontal/vertical neighboring pair must have at least
-one graph edge between its branch sets. This is a checkable minor model of
-the side x side grid; its treewidth is side, so tw(G) >= side.
-
-The min-fill routine is heuristic and returns an upper bound only. It can
-never promote a receipt to PASS.
+A valid k-by-k grid minor proves treewidth >= k. The receipt acceptance
+threshold is 25. Min-fill is only a heuristic upper bound and cannot PASS.
 """
 from __future__ import annotations
 import argparse
@@ -20,7 +10,8 @@ import itertools
 import json
 from pathlib import Path
 
-SCHEMA = "heavenzfire.treewidth.grid-minor/1"\nREQUIRED_TREEWIDTH = 25
+SCHEMA = "heavenzfire.treewidth.grid-minor/1"
+REQUIRED_TREEWIDTH = 25
 
 
 def load_graph(path):
@@ -28,6 +19,8 @@ def load_graph(path):
     if not isinstance(obj, dict) or not isinstance(obj.get("vertices"), list) or not isinstance(obj.get("edges"), list):
         raise ValueError("graph must contain vertices[] and edges[]")
     vertices = obj["vertices"]
+    if any(not isinstance(v, (str, int)) or isinstance(v, bool) for v in vertices):
+        raise ValueError("vertex IDs must be strings or integers")
     if len(set(vertices)) != len(vertices):
         raise ValueError("duplicate vertices")
     known = set(vertices)
@@ -59,26 +52,36 @@ def connected(branch, adj):
 
 def verify_grid_minor(vertices, adj, cert):
     failures = []
+    if not isinstance(cert, dict):
+        return {"verdict": "ABSTAIN", "proof_valid": False,
+                "failures": ["certificate must be an object"], "lower_bound": None}
     if cert.get("schema") != SCHEMA:
         failures.append("wrong certificate schema")
     side = cert.get("side")
     if not isinstance(side, int) or isinstance(side, bool) or side < 2:
         failures.append("side must be an integer >= 2")
-        return {"verdict": "ABSTAIN", "failures": failures, "lower_bound": None}
+        return {"verdict": "ABSTAIN", "proof_valid": False,
+                "failures": failures, "lower_bound": None}
     sets = cert.get("branch_sets")
     if not isinstance(sets, list) or len(sets) != side * side:
         failures.append("branch_sets must contain exactly side*side sets")
-        return {"verdict": "ABSTAIN", "failures": failures, "lower_bound": None}
+        return {"verdict": "ABSTAIN", "proof_valid": False,
+                "failures": failures, "lower_bound": None}
+    known = set(vertices)
     normalized = []
     owner = {}
     for i, raw in enumerate(sets):
         if not isinstance(raw, list) or not raw:
             failures.append(f"branch set {i} is empty or malformed")
             continue
-        b = set(raw)
+        try:
+            b = set(raw)
+        except TypeError:
+            failures.append(f"branch set {i} contains a non-scalar vertex")
+            continue
         if len(b) != len(raw):
             failures.append(f"branch set {i} contains duplicate vertices")
-        unknown = b - set(vertices)
+        unknown = b - known
         if unknown:
             failures.append(f"branch set {i} contains unknown vertices")
             continue
@@ -100,12 +103,17 @@ def verify_grid_minor(vertices, adj, cert):
                     failures.append(f"missing grid-minor edge ({r},{c})-({r},{c+1})")
                 if r + 1 < side and not adjacent(normalized[i], normalized[i + side]):
                     failures.append(f"missing grid-minor edge ({r},{c})-({r+1},{c})")
+
+    proof_valid = not failures
+    lower_bound = side if proof_valid else None
     return {
-        "verdict": "PASS" if not failures else "ABSTAIN",
+        "verdict": "PASS" if proof_valid and side >= REQUIRED_TREEWIDTH else "ABSTAIN",
+        "proof_valid": proof_valid,
+        "required_lower_bound": REQUIRED_TREEWIDTH,
         "failures": failures,
-        "lower_bound": side if not failures else None,
+        "lower_bound": lower_bound,
         "certificate_type": "grid_minor",
-        "claim": f"treewidth >= {side}" if not failures else None,
+        "claim": f"treewidth >= {side}" if proof_valid else None,
     }
 
 
