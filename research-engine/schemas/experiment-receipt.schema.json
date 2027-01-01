@@ -71,7 +71,10 @@
       "$ref": "#/$defs/sha256"
     },
     "seed": {
-      "type": ["integer", "null"]
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "parameters": {
       "type": "object"
@@ -89,15 +92,46 @@
     },
     "machine": {
       "type": "object",
-      "required": ["runner", "architecture", "operating_system"],
+      "required": [
+        "runner",
+        "architecture",
+        "operating_system"
+      ],
       "properties": {
-        "runner": { "type": "string", "minLength": 1 },
-        "architecture": { "type": "string", "minLength": 1 },
-        "operating_system": { "type": "string", "minLength": 1 },
-        "cpu": { "type": ["string", "null"] },
-        "gpu": { "type": ["string", "null"] },
-        "memory_bytes": { "type": ["integer", "null"], "minimum": 0 },
-        "software": { "type": "object" }
+        "runner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operating_system": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cpu": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gpu": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "memory_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "software": {
+          "type": "object"
+        }
       },
       "additionalProperties": true
     },
@@ -107,20 +141,40 @@
     },
     "claimed_vs_measured": {
       "type": "string",
-      "enum": ["measured", "calculated", "inferred", "claimed", "unknown"]
+      "enum": [
+        "measured",
+        "calculated",
+        "inferred",
+        "claimed",
+        "unknown"
+      ]
     },
     "baseline": {
       "oneOf": [
-        { "type": "null" },
+        {
+          "type": "null"
+        },
         {
           "type": "object",
-          "required": ["method", "cost"],
+          "required": [
+            "method",
+            "cost"
+          ],
           "properties": {
-            "method": { "type": "string", "minLength": 1 },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
             "cost": {},
-            "units": { "type": "string" },
-            "instance_hash": { "$ref": "#/$defs/sha256" },
-            "notes": { "type": "string" }
+            "units": {
+              "type": "string"
+            },
+            "instance_hash": {
+              "$ref": "#/$defs/sha256"
+            },
+            "notes": {
+              "type": "string"
+            }
           },
           "additionalProperties": true
         }
@@ -128,45 +182,83 @@
     },
     "verification": {
       "type": "object",
-      "required": ["status", "independent", "checks"],
+      "required": [
+        "status",
+        "independent",
+        "checks"
+      ],
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["verified", "failed", "incomplete", "not_run"]
+          "enum": [
+            "verified",
+            "failed",
+            "incomplete",
+            "not_run"
+          ]
         },
-        "independent": { "type": "boolean" },
-        "verifier_implementation": { "type": "string" },
+        "independent": {
+          "type": "boolean"
+        },
+        "verifier_implementation": {
+          "type": "string"
+        },
         "checks": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["name", "status"],
+            "required": [
+              "name",
+              "status"
+            ],
             "properties": {
-              "name": { "type": "string", "minLength": 1 },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
               "status": {
                 "type": "string",
-                "enum": ["pass", "fail", "abstain"]
+                "enum": [
+                  "pass",
+                  "fail",
+                  "abstain"
+                ]
               },
               "expected": {},
               "observed": {},
               "tolerance": {},
-              "notes": { "type": "string" }
+              "notes": {
+                "type": "string"
+              }
             },
             "additionalProperties": true
           }
         },
-        "discrepancy_artifact_uri": { "type": ["string", "null"] }
+        "discrepancy_artifact_uri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "additionalProperties": true
     },
     "verdict": {
       "type": "string",
-      "enum": ["pass", "fail", "abstain"]
+      "enum": [
+        "pass",
+        "fail",
+        "abstain"
+      ]
     },
     "previous_receipt_hash": {
       "oneOf": [
-        { "type": "null" },
-        { "$ref": "#/$defs/sha256" }
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/sha256"
+        }
       ]
     },
     "receipt_hash": {
@@ -178,5 +270,73 @@
       "type": "string",
       "pattern": "^[a-fA-F0-9]{64}$"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "pass"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "verification": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              },
+              "independent": {
+                "const": true
+              },
+              "checks": {
+                "minItems": 1,
+                "items": {
+                  "properties": {
+                    "status": {
+                      "const": "pass"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "status",
+              "independent",
+              "checks"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claimed_vs_measured": {
+            "const": "measured"
+          }
+        },
+        "required": [
+          "claimed_vs_measured"
+        ]
+      },
+      "then": {
+        "properties": {
+          "wall_time_s": {
+            "minimum": 0
+          },
+          "raw_artifact_uri": {
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
 }
