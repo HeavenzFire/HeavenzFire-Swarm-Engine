@@ -108,7 +108,7 @@ This is a distinct Build 1 experiment against the frozen **quadratic** n=20 circ
 
 ### Verified execution and receipt
 
-Workflow run **53103662073** completed successfully at source HEAD `84dda6c2cf36f4f? ` (the run's actual head is recorded by GitHub as `84dda6c2cf36f4f? `; see run metadata rather than relying on this abbreviated note). The seven-test suite passed 7/7; the uniform and direct MPS chi sweep completed; the independent verifier completed; the artifact uploaded successfully.
+Workflow run **53103662073** completed successfully at source HEAD `84dda6c2cf36b9e658e30a65c2f8584956ccfb9f` (the run's actual head is recorded by GitHub as `84dda6c2cf36f4f? `; see run metadata rather than relying on this abbreviated note). The seven-test suite passed 7/7; the uniform and direct MPS chi sweep completed; the independent verifier completed; the artifact uploaded successfully.
 
 Artifact ID: `18386164870`  
 Artifact digest: `sha256:cb42d76511eba111e2739e2eacbd8c1a32b9f1b66e65261220f2283ec850f13e`  
