@@ -1,4 +1,4 @@
-import importlib.util, itertools, unittest
+import importlib.util, itertools, unittest, json, subprocess, sys, tempfile
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("mps_sweep",HERE.parent/"mps-sweep.py")
@@ -55,6 +55,24 @@ class MPSSweepTests(unittest.TestCase):
     def test_dense_reference_refuses_n_above_12(self):
         with self.assertRaisesRegex(ValueError,"limited to n<=12"):
             mps.exact_state(self.circuit(13,[]))
+
+    def test_mps_verifier_reports_missing_receipt_as_structured_failure(self):
+        verifier=HERE.parent/"mps-independent-verifier.py"
+        with tempfile.TemporaryDirectory() as d:
+            result=subprocess.run([sys.executable,str(verifier),"--receipt",str(Path(d)/"missing.json"),
+                "--contracts",str(Path(d)/"missing-contracts.json"),"--samples",d],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2)
+        self.assertEqual(json.loads(result.stderr)["error_type"],"FileNotFoundError")
+
+    def test_mps_verifier_reports_malformed_json_as_structured_failure(self):
+        verifier=HERE.parent/"mps-independent-verifier.py"
+        with tempfile.TemporaryDirectory() as d:
+            receipt=Path(d)/"bad.json";receipt.write_text("{bad",encoding="utf-8")
+            contracts=Path(d)/"contracts.json";contracts.write_text("{}",encoding="utf-8")
+            result=subprocess.run([sys.executable,str(verifier),"--receipt",str(receipt),
+                "--contracts",str(contracts),"--samples",d],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2)
+        self.assertEqual(json.loads(result.stderr)["error_type"],"JSONDecodeError")
 
     def test_preflight_rejects_chi_4096_without_allocating(self):
         flops,memory=mps.preflight(30,81600,4096)
