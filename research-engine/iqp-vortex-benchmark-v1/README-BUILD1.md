@@ -13,6 +13,6 @@ The independent verifier runs the required unittest suite itself, records the ac
 
 Control arms are fixed by the frozen specification: vortex topology; digest-ranked uniform-topology selection with equal edge count; and the distance-1-then-2 circulant structured graph. Each circuit has its own full contract and SHA-256 identity. Graph properties include edge count, degree sequence/histogram, connected components and deterministic min-fill treewidth upper bound.
 
-The contract canonicalizers are independently coded RFC 8785 implementations for the frozen JSON subset: UTF-16 property ordering, NFC strings, valid Unicode scalar values, interoperable safe integers, and exact JSON escaping. Floating-point values are forbidden by the circuit schema.
+The contract canonicalizers are independently coded RFC 8785 implementations for the frozen JSON subset: UTF-16 property ordering, NFC strings, valid Unicode scalar values, interoperable safe integers, and exact JSON escaping. Floating-point values are forbidden by the circuit schema. CI runs the test suite through the verifier and pins all third-party workflow actions to upstream commit SHAs.
 
 Build 2 cubic chi-density observations are kept in `BUILD2-MEASURED-EXTENSION.md` and are excluded from all Build 1 circuit hashes and verdicts.
