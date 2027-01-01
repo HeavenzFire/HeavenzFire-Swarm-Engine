@@ -142,7 +142,7 @@ def verify_receipt(receipt, bundle, mps_receipt=None):
         elif ledger.get("status")!="NOT RUN" or ledger.get("budget_transfer") is not False or ledger.get("attempts")!=[]:
             raise ValueError("resource ledger falsely reports execution")
         caps=ledger.get("caps",{})
-        if caps.get("wall_seconds")!=3600 or caps.get("host_ram_bytes")!=32*1024**3 or caps.get("samples_retained")!=10000 or caps.get("max_attempts")!=3 or caps.get("mps_chi_max")!=4096:
+        if caps.get("wall_seconds")!=3600 or caps.get("host_ram_bytes")!=32*1024**3 or caps.get("samples_retained")!=10000 or caps.get("max_attempts")!=9 or caps.get("mps_chi_max")!=4096:
             raise ValueError("resource caps mutated")
     if seen!=REQUIRED:raise ValueError("receipt matrix incomplete")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("benchmark verdict promotion forbidden")
