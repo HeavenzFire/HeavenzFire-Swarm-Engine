@@ -31,3 +31,19 @@ The originally supplied sampler branch label and long SHA did not resolve exactl
 ## Build 2 MPS blocker
 
 The MPS audit branch contains the audit report, not a runnable MPS implementation or reproducible Build 2 inputs. Its status remains ABSTAIN / execution NOT RUN. The reported delta/density/a_1/10/anticoncentration values remain owner-supplied context, not independently verified integration evidence.
+
+
+## Free hardware access and physical protocol update — 2027-01-01
+
+A separate desk-research and preregistration package is now present:
+
+- `QUANTUM-ACCESS-ROUTES-2027-01-01.md`: IBM Open Plan, Open Quantum, qBraid QUEST, IonQ academic credits, NERSC QCAN, AQT status, and free simulators, with provider-source links and terms.
+- `PHYSICAL-IQP-DEVICE-PROTOCOL.md`: staged classical hardness screening, simulator noise sweep, IBM Heron mapping, physical pilot, publishable sample design, blinding, falsification, and explicit claim gates.
+- `physical-resource-ledger.schema.json` and `physical-resource-ledger.template.json`: machine-readable ledger contract and empty NOT RUN ledger.
+- `physical-preregistration.template.json`: draft-only preregistration; signup, linking, job submission, spend, contact and publication remain unauthorized.
+
+The current strongest immediate individual QPU route found is IBM Quantum Open Plan (10 minutes per 28-day rolling window; fair-share queue has no guaranteed execution time). Open Quantum advertises $50 of Spark credits every 90 days with no card, but Public Compute routes through qBitTensor Labs and its platform paper says anonymized circuits/results/metadata are contributed to a shared repository and publications should cite the platform paper. It is not a zero-disclosure/private route. Academic programs have eligibility requirements; AQT currently reports its user program is being restructured.
+
+The physical protocol explicitly treats n=20 as a calibration-only point because the separate MPS audit reports an exact low-bond reconstruction there. The frozen n={20,30,40,50} sizes and three graph controls remain unchanged. A new density sweep would require a new experiment contract. The current 10,000-sample frozen engineering screen is kept distinct from the separate XEB/TVD evaluator's 1,000,000-sample / 20-replicate protocol; they must not be silently combined.
+
+**No account was created, no free credits claimed, no provider contacted, no QPU job submitted, no publication made, and no spend incurred.** The physical ledger remains NOT RUN and the integration verdict remains ABSTAIN.
