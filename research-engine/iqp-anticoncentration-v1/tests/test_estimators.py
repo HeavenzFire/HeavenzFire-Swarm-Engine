@@ -161,7 +161,8 @@ class DefinitionAndReceiptTests(unittest.TestCase):
             "mps_screening": {
                 "measured": True, "chi_max": 4096, "receipt_sha256": "d" * 64,
                 "budget_equivalence_verified": True, "complete_sweep": True,
-                "reached_xeb_quality_gate": True
+                "target_quality_definition_sha256": "e" * 64,
+                "reached_target_quality": True
             }
         })
         self.assertEqual(result["verdict"], "FAIL")
