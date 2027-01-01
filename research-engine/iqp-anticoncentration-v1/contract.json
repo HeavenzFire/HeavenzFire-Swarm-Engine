@@ -2,7 +2,11 @@
   "schema": "heavenzfire.iqp.anticoncentration-contract.v1",
   "version": "1.0.0",
   "frozen_protocol_commit": "60565bb52c2324d353e1629b2fdaa3a610215b86",
-  "primary_sizes": [30, 40, 50],
+  "primary_sizes": [
+    30,
+    40,
+    50
+  ],
   "n20_role": "exact_calibration_only_not_advantage_candidate",
   "graph_gates": {
     "treewidth_lower_bound_min": 25,
@@ -12,15 +16,15 @@
   "targets": {
     "delta": 0.15,
     "a_1_10": 0.498,
-    "anticoncentration_second_moment": 2.0,
+    "anticoncentration_second_moment": 2,
     "mps_chi": 4096
   },
-  "anticoncentration_definition": "A = 2^n * sum_x p(x)^2",
-  "sample_estimator": "mean_i(2^n * p(X_i)), X_i IID from p; p(X_i) must be supplied by an independent oracle",
+  "anticoncentration_definition": "A2 = 2^n * sum_x p(x)^2",
+  "sample_estimator": "For IID retained samples, A2_hat = 2^n * 2*C(K,2)/(N*(N-1)), where K counts unordered equal-output pairs and N is retained sample count; IID provenance must be independently established.",
   "a_1_10_definition": null,
   "a_1_10_status": "BLOCKED_DEFINITION_REQUIRED",
-  "delta_semantics": "PROVISIONAL_ABSOLUTE_TOLERANCE_ONLY_PENDING_OWNER_CONFIRMATION",
-  "mps_chi4096_threshold_semantics": "BLOCKED_THRESHOLD_DEFINITION_REQUIRED",
+  "delta_semantics": "BLOCKED_DEFINITION_REQUIRED",
+  "mps_chi4096_threshold_semantics": "screening ceiling chi=4096; run the required MPS sweep including chi=4096 under equal budgets. If MPS reaches the frozen sampler XEB quality gate (point estimate >0.01 and 95% CI lower endpoint >0.01) at or below the ceiling, the declared hardness screen fails. Missing execution or incomplete resource evidence is NOT RUN/ABSTAIN.",
   "receipt_policy": "PASS only when every graph, metric, MPS, provenance and independent-verifier gate is measured and valid; otherwise ABSTAIN",
   "scope": {
     "provider_signup": false,
@@ -30,5 +34,6 @@
     "merge": false,
     "main_write": false,
     "incident_757b2b9_touched": false
-  }
+  },
+  "anticoncentration_acceptance": "Target 2.000 is recorded; the frozen SPEC explicitly defines no tolerance or confidence gate. Measurement may be reported, but target acceptance remains ABSTAIN until an acceptance rule is preregistered."
 }
