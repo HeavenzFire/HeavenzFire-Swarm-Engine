@@ -78,10 +78,15 @@ def independent_probabilities(contract):
     return np.asarray(probabilities, dtype=np.float64)
 
 
-def _resource_snapshot(started):
+def _cpu_seconds():
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    return float(usage.ru_utime + usage.ru_stime)
+
+
+def _resource_snapshot(started, cpu_started):
     usage = resource.getrusage(resource.RUSAGE_SELF)
     peak = int(usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
-    cpu = float(usage.ru_utime + usage.ru_stime)
+    cpu = float(usage.ru_utime + usage.ru_stime) - cpu_started
     host_memory = None
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -117,6 +122,7 @@ def _resource_snapshot(started):
 
 def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAMPLES):
     started = time.perf_counter()
+    cpu_started = _cpu_seconds()
     verifier.verify_contract(contract)
     n = contract["n"]
     if not isinstance(sampler_receipt, dict):
@@ -180,7 +186,7 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
     enough_samples = sample_count >= REQUIRED_SAMPLES
     passed = enough_samples and point > XEB_THRESHOLD and float(lower) > XEB_THRESHOLD
     verdict = "PASS" if passed else ("ABSTAIN" if not enough_samples else "FAIL")
-    resources = _resource_snapshot(started)
+    resources = _resource_snapshot(started, cpu_started)
     unsigned_xeb = {
         "schema": "heavenzfire.iqp-vortex-independent-xeb-receipt/1",
         "experiment_family": "iqp_quadratic",

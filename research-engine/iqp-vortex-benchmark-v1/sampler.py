@@ -59,13 +59,20 @@ def _cpu_model():
     return platform.processor() or None
 
 
-def _resource_snapshot(started):
+def _cpu_seconds():
+    if resource is None:
+        return None
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    return float(usage.ru_utime + usage.ru_stime)
+
+
+def _resource_snapshot(started, cpu_started):
     usage = resource.getrusage(resource.RUSAGE_SELF) if resource else None
     peak = None
     cpu = None
     if usage is not None:
         peak = int(usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
-        cpu = float(usage.ru_utime + usage.ru_stime)
+        cpu = float(usage.ru_utime + usage.ru_stime) - cpu_started
     return {
         "wall_seconds_hex": float(time.perf_counter() - started).hex(),
         "cpu_seconds_hex": cpu.hex() if cpu is not None else None,
@@ -107,12 +114,13 @@ def draw_samples(probabilities, seed, sample_count, n):
 def sample_exact(contract, seed, sample_count):
     if not isinstance(contract, dict) or contract.get("n") != N_EXACT:
         raise ValueError("exact sampler is resource-capped to n=20")
-    verifier.verify_contract(contract)
     started = time.perf_counter()
+    cpu_started = _cpu_seconds()
+    verifier.verify_contract(contract)
     probabilities = circuit.exact_probabilities(contract)
     normalization = float(np.sum(probabilities, dtype=np.float64))
     samples = draw_samples(probabilities, seed, sample_count, N_EXACT)
-    resource_snapshot = _resource_snapshot(started)
+    resource_snapshot = _resource_snapshot(started, cpu_started)
     probability_bytes = np.asarray(probabilities, dtype="<f8").tobytes(order="C")
     sample_bytes = ("\n".join(samples) + "\n").encode("ascii")
     unsigned = {
