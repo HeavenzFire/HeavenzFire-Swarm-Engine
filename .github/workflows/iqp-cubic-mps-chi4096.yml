@@ -38,7 +38,7 @@ jobs:
                   'target_device_resource_claim':'NOT MEASURED','verdict':'ABSTAIN'}
           with open('.mps-ci/mps-resource-ledger.json','w') as f: json.dump(ledger,f,sort_keys=True,indent=2)
           PY
-      - uses: actions/upload-artifact@0b7f8abb1508181956e8e162db84b466c27e18ce
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mps-chi4096-ci-receipt
           path: .mps-ci/
