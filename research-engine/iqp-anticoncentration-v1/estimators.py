@@ -144,6 +144,13 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         if graph.get("nested_cubic") is not False:
             blockers.append("Independent nested-cubic exclusion is missing or failed.")
 
+    # These definitions are intentionally unresolved in contract v1.0.0.
+    # Even a caller-supplied numeric value/hash cannot turn an undefined
+    # statistic or threshold into a reproducible PASS.
+    blockers.append("a_{1/10} estimator is blocked: frozen mathematical definition is unavailable.")
+    blockers.append("delta=0.15 semantics are blocked: tolerance/role is not frozen.")
+    blockers.append("MPS chi=4096 threshold semantics are blocked: acceptance rule is not frozen.")
+
     metrics = receipt.get("metrics", {})
     if not isinstance(metrics, dict):
         blockers.append("Metric evidence missing.")
