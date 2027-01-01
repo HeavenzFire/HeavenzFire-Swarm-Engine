@@ -184,6 +184,56 @@ def read_contract(path: Path):
     }
 
 
+def verify_replicate_provenance(manifest_path: Path, source: str, source_manifest: dict, aggregate_raw: bytes):
+    root = manifest_path.resolve().parent
+    parts = []
+    for index, replicate in enumerate(source_manifest["replicates"]):
+        sample_rel = Path(replicate["samples_file"])
+        receipt_rel = Path(replicate["receipt_file"])
+        if sample_rel.is_absolute() or receipt_rel.is_absolute():
+            raise ValueError("replicate evidence paths must be relative")
+        sample_path = (root / sample_rel).resolve()
+        receipt_path = (root / receipt_rel).resolve()
+        if not sample_path.is_relative_to(root) or not receipt_path.is_relative_to(root):
+            raise ValueError("replicate evidence path escapes manifest directory")
+        sample_raw = sample_path.read_bytes()
+        receipt_raw = receipt_path.read_bytes()
+        if sha256_file(sample_path) != replicate["samples_sha256"]:
+            raise ValueError(f"{source} replicate {index} sample digest mismatch")
+        if sha256_file(receipt_path) != replicate["receipt_sha256"]:
+            raise ValueError(f"{source} replicate {index} receipt digest mismatch")
+        try:
+            receipt = json.loads(receipt_raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"{source} replicate {index} receipt is invalid JSON") from exc
+        expected = {
+            "source": source,
+            "algorithm": source_manifest["algorithm"],
+            "version": source_manifest["version"],
+            "seed_u64": replicate["seed_u64"],
+            "sample_count": BATCH_SIZE,
+            "samples_file": replicate["samples_file"],
+            "samples_sha256": replicate["samples_sha256"]
+        }
+        if receipt.get("schema") != "heavenzfire.iqp-xeb-tvd-replicate-receipt/1" or any(
+            receipt.get(key) != value for key, value in expected.items()
+        ):
+            raise ValueError(f"{source} replicate {index} receipt does not match manifest")
+        lines = sample_raw.decode("ascii").splitlines()
+        if len(lines) != BATCH_SIZE:
+            raise ValueError(f"{source} replicate {index} sample count mismatch")
+        for line in lines:
+            try:
+                outcome = int(line, 10)
+            except ValueError as exc:
+                raise ValueError(f"{source} replicate {index} contains non-integer sample") from exc
+            if str(outcome) != line or not 0 <= outcome < DIMENSION:
+                raise ValueError(f"{source} replicate {index} contains noncanonical sample")
+        parts.append(sample_raw)
+    if b"".join(parts) != aggregate_raw:
+        raise ValueError(f"{source} aggregate stream is not the ordered concatenation of replicate files")
+
+
 def evaluate_files(probability_path: Path, sample_paths: dict, contract_path: Path, manifest_path: Path):
     contract = read_contract(contract_path)
     manifest, manifest_bytes = read_run_manifest(manifest_path, contract['circuit_sha256'])
@@ -197,6 +247,7 @@ def evaluate_files(probability_path: Path, sample_paths: dict, contract_path: Pa
             raise ValueError(f"{source} aggregate sample filename differs from manifest")
         if sha256_file(path) != source_manifest["aggregate_samples_sha256"]:
             raise ValueError(f"{source} aggregate sample digest differs from manifest")
+        verify_replicate_provenance(manifest_path, source, source_manifest, path.read_bytes())
         samples = read_samples(path)
         result = evaluate_source(samples, probabilities)
         # Keep batch values internally for paired confidence intervals.
