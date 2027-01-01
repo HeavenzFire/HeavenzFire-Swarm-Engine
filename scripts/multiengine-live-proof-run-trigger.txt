@@ -1,1 +1,1 @@
-Trigger-only marker. The live harness and import-safe test entrypoint are committed on this branch.
+Run strengthened Qwen + Llama + Gemma live inference and blind cross-review. Objective answer scoring and independent receipt verification enabled.
