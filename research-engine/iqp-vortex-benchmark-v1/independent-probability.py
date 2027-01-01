@@ -174,7 +174,7 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
     bootstrap = np.empty(bootstrap_resamples, dtype=np.float64)
     for index in range(bootstrap_resamples):
         chosen = rng.integers(0, sample_count, size=sample_count, dtype=np.int64)
-        bootstrap[index] = float(1 << n) * float(np.mean(observed[chosen])) - 1.0
+        bootstrap[index] = float(np.mean(observed[chosen], dtype=np.float64))
     lower, upper = np.quantile(bootstrap, [0.025, 0.975], method="linear")
     enough_samples = sample_count >= REQUIRED_SAMPLES
     passed = enough_samples and point > XEB_THRESHOLD and float(lower) > XEB_THRESHOLD
