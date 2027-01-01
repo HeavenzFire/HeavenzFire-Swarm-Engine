@@ -30,6 +30,7 @@ def verify(receipt,bundle,sample_dir):
     if receipt.get("resource_caps")!={"wall_seconds":3600,"sweep_wall_seconds":SWEEP_WALL_CAP,"host_ram_bytes":MEMORY_CAP,"flop_preflight_cap":FLOP_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP}:
         raise ValueError("MPS resource caps mutated")
     if receipt.get("sample_count")!=10000:raise ValueError("MPS sample count mismatch")
+    if receipt.get("sweep_wall_seconds_elapsed") is None:raise ValueError("MPS aggregate wall time missing")
     circuits={(c["n"],c["density_target_basis_points"]):c for c in bundle.get("circuits",[])}
     rows=receipt.get("circuits",[]);expected={(n,DENSITY_BP) for n in SIZES}
     if {(r.get("n"),r.get("density_target_basis_points")) for r in rows}!=expected or len(rows)!=3:
@@ -93,6 +94,8 @@ def verify(receipt,bundle,sample_dir):
     elapsed=receipt.get("sweep_wall_seconds_elapsed")
     if not isinstance(elapsed,(int,float)) or isinstance(elapsed,bool) or not math.isfinite(elapsed) or not 0<=elapsed<=SWEEP_WALL_CAP:
         raise ValueError("MPS aggregate wall time outside sweep cap")
+    if elapsed+1e-6<sum(float(a.get("wall_seconds",0)) for row in rows for a in row.get("attempts",[]) if a.get("status")=="EXECUTED"):
+        raise ValueError("MPS aggregate wall time understates executed attempts")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("MPS receipt promoted benchmark verdict")
     if receipt.get("xeb_tvd",{}).get("status")!="UNAVAILABLE":raise ValueError("XEB/TVD promoted without exact probabilities")
     if receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}):
