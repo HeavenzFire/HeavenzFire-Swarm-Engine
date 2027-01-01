@@ -67,19 +67,23 @@ class MPS:
         self.n=n;self.chi=chi
         s=1/math.sqrt(2)
         self.a=[np.array([s,s],dtype=np.complex128).reshape(1,2,1) for _ in range(n)]
-        self.discarded=[]
+        self.discarded=[];self.center=0
     def canonicalize_bond(self,i):
-        # Left-isometric tensors precede the active pair; right-isometric tensors follow it.
-        for p in range(i):
-            A=self.a[p];dl,phys,dr=A.shape
+        # Move the orthogonality centre only as far as needed. This keeps the
+        # active two-site block globally Schmidt-canonical without O(n) sweeps
+        # for every routed gate.
+        while self.center<i:
+            p=self.center;A=self.a[p];dl,phys,dr=A.shape
             q,r=np.linalg.qr(A.reshape(dl*phys,dr),mode="reduced")
             rank=q.shape[1];self.a[p]=q.reshape(dl,phys,rank)
             self.a[p+1]=np.einsum("ab,bsd->asd",r,self.a[p+1],optimize=True)
-        for p in range(self.n-1,i+1,-1):
-            A=self.a[p];dl,phys,dr=A.shape
+            self.center+=1
+        while self.center>i+1:
+            p=self.center;A=self.a[p];dl,phys,dr=A.shape
             q,r=np.linalg.qr(A.reshape(dl,phys*dr).T,mode="reduced")
             rank=q.shape[1];self.a[p]=q.T.reshape(rank,phys,dr)
             self.a[p-1]=np.einsum("asb,bc->asc",self.a[p-1],r.T,optimize=True)
+            self.center-=1
     def two(self,i,U):
         self.canonicalize_bond(i)
         A,B=self.a[i],self.a[i+1]
@@ -102,6 +106,7 @@ class MPS:
         s=s/norm
         self.a[i]=u.reshape(dl,2,keep)
         self.a[i+1]=(s[:,None]*vh).reshape(keep,2,dr)
+        self.center=i+1
     def nonlocal_two(self,i,j,U):
         if i>j:raise ValueError("gate sites must be ordered")
         for p in range(j-1,i,-1):self.two(p,SWAP)
