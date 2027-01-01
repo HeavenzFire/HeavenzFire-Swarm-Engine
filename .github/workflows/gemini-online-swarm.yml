@@ -1,6 +1,8 @@
 name: HeavenzFire Gemini Online Swarm
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       approve_live_inference:

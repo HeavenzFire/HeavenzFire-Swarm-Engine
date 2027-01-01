@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - hardbake/swarm-engine-bootstrap-20261230
+      - fix/gemini-workflow-expression-arithmetic-20270101
   workflow_dispatch:
     inputs:
       approve_live_inference:
