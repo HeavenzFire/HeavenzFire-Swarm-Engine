@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install numerical dependency
-        run: python -m pip install "numpy==2.2.6"
+        run: python -m pip install "numpy==2.2.6" "scipy==1.15.3"
       - name: Run n=8..18 exact-vs-MPS sweep
         run: >-
           python research-engine/iqp-vortex-cubic-v2/benchmark_mps.py
