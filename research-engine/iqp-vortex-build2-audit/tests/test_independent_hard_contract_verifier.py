@@ -1,5 +1,5 @@
 import copy, importlib.util, pathlib, unittest
-P=pathlib.Path(__file__).with_name("independent_hard_contract_verifier.py")
+P=pathlib.Path(__file__).resolve().parent.parent / "independent_hard_contract_verifier.py"
 spec=importlib.util.spec_from_file_location("independent_hard_contract_verifier",P)
 v=importlib.util.module_from_spec(spec); spec.loader.exec_module(v)
 
