@@ -6,7 +6,7 @@ using routed nearest-neighbour CNOTs, truncating every two-site update by SVD.
 The final H^n is applied before computational-basis sampling (standard IQP readout).
 """
 from __future__ import annotations
-import argparse, hashlib, json, math, os, platform, resource, time, unicodedata
+import argparse, hashlib, json, math, os, platform, resource, time, unicodedata, tempfile
 from pathlib import Path
 import numpy as np
 
@@ -15,6 +15,7 @@ WALL_CAP_SECONDS=3600
 MEMORY_CAP_BYTES=32*1024**3
 FLOP_PREFLIGHT_CAP=5_000_000_000_000
 TOTAL_FLOP_CAP=1_200_000_000_000
+SWEEP_WALL_CAP_SECONDS=3300
 SAMPLE_COUNT=10000
 SEED_DOMAIN="HF-IQP-MPS-CHI-SWEEP-V1"
 
@@ -41,6 +42,17 @@ def canonical_bytes(v):
     return emit(v).encode()
 def digest_bytes(b):return hashlib.sha256(b).hexdigest()
 def digest(v):return digest_bytes(canonical_bytes(v))
+def atomic_write(path,data):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(prefix=path.name+".",suffix=".tmp",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            f.write(data);f.flush();os.fsync(f.fileno())
+        os.replace(tmp,path)
+    except BaseException:
+        try:os.unlink(tmp)
+        except OSError:pass
+        raise
 
 CNOT=np.array([[1,0,0,0],[0,1,0,0],[0,0,0,1],[0,0,1,0]],dtype=np.complex128)
 SWAP=np.array([[1,0,0,0],[0,0,1,0],[0,1,0,0],[0,0,0,1]],dtype=np.complex128)
@@ -52,13 +64,31 @@ class MPS:
         s=1/math.sqrt(2)
         self.a=[np.array([s,s],dtype=np.complex128).reshape(1,2,1) for _ in range(n)]
         self.discarded=[]
+    def canonicalize_bond(self,i):
+        # Left-isometric tensors precede the active pair; right-isometric tensors follow it.
+        for p in range(i):
+            A=self.a[p];dl,phys,dr=A.shape
+            q,r=np.linalg.qr(A.reshape(dl*phys,dr),mode="reduced")
+            rank=q.shape[1];self.a[p]=q.reshape(dl,phys,rank)
+            self.a[p+1]=np.einsum("ab,bsd->asd",r,self.a[p+1],optimize=True)
+        for p in range(self.n-1,i+1,-1):
+            A=self.a[p];dl,phys,dr=A.shape
+            q,r=np.linalg.qr(A.reshape(dl,phys*dr).T,mode="reduced")
+            rank=q.shape[1];self.a[p]=q.T.reshape(rank,phys,dr)
+            self.a[p-1]=np.einsum("asb,bc->asc",self.a[p-1],r.T,optimize=True)
     def two(self,i,U):
+        self.canonicalize_bond(i)
         A,B=self.a[i],self.a[i+1]
         theta=np.einsum("asb,btc->astc",A,B,optimize=True)
         theta=np.einsum("pqst,astc->apqc",U.reshape(2,2,2,2),theta,optimize=True)
         dl,_,_,dr=theta.shape
         mat=theta.reshape(dl*2,2*dr)
-        u,s,vh=np.linalg.svd(mat,full_matrices=False)
+        if not np.isfinite(mat).all():raise FloatingPointError("nonfinite two-site tensor before SVD")
+        scale=float(np.max(np.abs(mat)))
+        if scale==0:raise ValueError("zero two-site tensor before SVD")
+        try:u,s,vh=np.linalg.svd(mat/scale,full_matrices=False)
+        except np.linalg.LinAlgError as exc:
+            raise RuntimeError(f"two-site SVD did not converge at bond {i}; matrix={mat.shape}, scale={scale:.6e}") from exc
         keep=min(self.chi,len(s))
         total=float(np.dot(s,s));discarded=float(np.dot(s[keep:],s[keep:]))/total if total else 0.0
         self.discarded.append(discarded)
@@ -161,8 +191,8 @@ def run_chi(circuit,chi,*,samples=SAMPLE_COUNT,out_dir="/tmp/mps-output"):
     seed=(SEED_DOMAIN+"|"+circuit["circuit_sha256"]+"|"+str(chi)).encode()
     samples_out=m.sample(samples,seed)
     raw=("\n".join(samples_out)+"\n").encode()
-    sample_name=f"mps-n{n}-chi{chi}.samples.txt"
-    (Path(out_dir)/sample_name).write_bytes(raw)
+    sample_name=f"mps-n{n}-circuit{circuit['circuit_sha256'][:16]}-chi{chi}.samples.txt"
+    atomic_write(Path(out_dir)/sample_name,raw)
     elapsed=time.perf_counter()-start
     discarded=m.discarded
     retained_product=1.0
@@ -178,7 +208,7 @@ def run_chi(circuit,chi,*,samples=SAMPLE_COUNT,out_dir="/tmp/mps-output"):
 def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp=2500,out_dir="/tmp/mps-output",samples=SAMPLE_COUNT):
     circuits=[c for c in bundle["circuits"] if c["n"] in sizes and c["density_target_basis_points"]==density_bp]
     rows=[]
-    total_flops_used=0
+    total_flops_used=0;sweep_start=time.monotonic()
     for c in sorted(circuits,key=lambda x:x["n"]):
         attempts=[]
         for chi in CHIS:
@@ -189,8 +219,14 @@ def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp
             elif total_flops_used+flops>TOTAL_FLOP_CAP:
                 attempt={"chi":chi,"status":"ABSTAIN","reason":"deterministic preflight exceeds remaining sweep compute budget",
                     "estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
+            elif time.monotonic()-sweep_start>=SWEEP_WALL_CAP_SECONDS:
+                attempt={"chi":chi,"status":"ABSTAIN","reason":"sweep-wide wall budget exhausted",
+                    "estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
             else:
-                attempt=run_chi(c,chi,samples=samples,out_dir=out_dir)
+                try:attempt=run_chi(c,chi,samples=samples,out_dir=out_dir)
+                except (np.linalg.LinAlgError,RuntimeError,FloatingPointError,ValueError) as exc:
+                    attempt={"chi":chi,"status":"ABSTAIN","reason":"numerical execution failed: "+type(exc).__name__,
+                        "error_detail":str(exc)[:240],"estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
                 if attempt["status"]=="EXECUTED":total_flops_used+=flops
             attempts.append(attempt)
         rows.append({"n":c["n"],"density_target_basis_points":density_bp,"circuit_sha256":c["circuit_sha256"],
@@ -198,7 +234,7 @@ def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp
             "reference_comparison":"ABSTAIN","reference_reason":"complete exact 2^n probability/statevector reference is not budgeted for n>12"})
     receipt={"schema":"heavenzfire.iqp-cubic-mps-sweep/1","engine":"numpy-complex128-routed-two-site-SVD/1",
         "numpy_version":np.__version__,"python_version":platform.python_version(),"branch_head":head_sha,"workflow_run_id":run_id,
-        "resource_caps":{"wall_seconds":WALL_CAP_SECONDS,"host_ram_bytes":MEMORY_CAP_BYTES,"flop_preflight_cap":FLOP_PREFLIGHT_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP},
+        "resource_caps":{"wall_seconds":WALL_CAP_SECONDS,"sweep_wall_seconds":SWEEP_WALL_CAP_SECONDS,"host_ram_bytes":MEMORY_CAP_BYTES,"flop_preflight_cap":FLOP_PREFLIGHT_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP},
         "chi_values":list(CHIS),"sample_count":samples,"circuits":rows,"benchmark_verdict":"ABSTAIN",
         "xeb_tvd":{"status":"UNAVAILABLE","reason":"no independently attested exact probabilities for n=30/40/50"},
         "receipt_sha256":None}
@@ -213,6 +249,6 @@ def main():
     a=p.parse_args();bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
     receipt=build_receipt(bundle,a.head_sha,a.run_id,sizes=tuple(int(x) for x in a.sizes.split(",")),
         density_bp=a.density_bp,out_dir=a.out_dir,samples=a.samples)
-    Path(a.out).write_bytes(canonical_bytes(receipt))
+    atomic_write(a.out,canonical_bytes(receipt))
     print(json.dumps({"circuits":len(receipt["circuits"]),"benchmark_verdict":"ABSTAIN","receipt_sha256":receipt["receipt_sha256"]}))
 if __name__=="__main__":main()
