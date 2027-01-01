@@ -116,12 +116,12 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
                 "tvd": {"status": "UNAVAILABLE", "value": None, "reason": "No retained raw samples and independently validated complete ideal distribution."},
             },
             "resource_ledger": ({
-                "status": "PARTIAL", "budget_transfer": False,
-                "attempts": [{"arm": "low_rank_mps", "status": "MEASURED_SOFTWARE_RUNTIME_AND_RSS",
-                    "sweep_receipt_sha256": mps_receipt["receipt_sha256"]}],
+                "status": "PARTIAL" if mps_row["status"]=="PASS" else "ABSTAIN", "budget_transfer": False,
+                "attempts": ([{"arm": "low_rank_mps", "status": "MEASURED_SOFTWARE_RUNTIME_AND_RSS",
+                    "sweep_receipt_sha256": mps_receipt["receipt_sha256"]}] if mps_row["status"]=="PASS" else []),
                 "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
                     "samples_retained": SAMPLE_TARGET, "max_attempts": 9, "mps_chi_max": CHI_MAX},
-                "energy_joules": None, "energy_unavailable_reason": "No physical energy meter; software runtime/RSS are in the linked MPS receipt.",
+                "energy_joules": None, "energy_unavailable_reason": "No physical energy meter; software runtime/RSS exist only for executed chi attempts in the linked MPS receipt.",
             } if mps_row else {
                 "status": "NOT RUN", "budget_transfer": False, "attempts": [],
                 "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
@@ -147,7 +147,7 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
         "ci_integrity": "NOT RUN",
         "benchmark_verdict": "ABSTAIN",
         "abstentions": [
-            ("MPS n=30/40/50 chi sweep executed; exact-reference comparison remains ABSTAIN" if mps_receipt else "MPS implementation and execution NOT RUN"),
+            ("MPS chi sweep attempted for n=30/40/50; per-size execution PASS/ABSTAIN is retained and exact-reference comparison remains ABSTAIN" if mps_receipt else "MPS implementation and execution NOT RUN"),
             "Pauli-path implementation and execution NOT RUN",
             "spoofing adversary execution NOT RUN; only tamper-guard tests are in scope",
             "XEB and TVD unavailable without independent probabilities and raw samples",
