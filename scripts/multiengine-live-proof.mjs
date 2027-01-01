@@ -1,0 +1,274 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+
+export const MODELS = [
+  { id: 'qwen2.5:1.5b', family: 'Qwen' },
+  { id: 'llama3.2:1b', family: 'Llama' },
+  { id: 'gemma3:1b', family: 'Gemma' }
+];
+
+export const TASKS = [
+  { id: 'arithmetic-001', prompt: 'Calculate 37 multiplied by 48. Return JSON only: {"answer": integer}.', expected: { answer: 1776 } },
+  { id: 'sequence-001', prompt: 'Find the next integer in 2, 6, 12, 20, 30. Return JSON only: {"answer": integer}.', expected: { answer: 42 } },
+  { id: 'complexity-001', prompt: 'A standard binary search halves a sorted array on every iteration. Return JSON only: {"complexity": string}.', expected: { complexity: 'O(log n)' } },
+  { id: 'extraction-001', prompt: 'Extract the transaction: "Mira paid $18 for 3 notebooks on 2026-04-12." Return JSON only with keys buyer, item, quantity, total_usd, date.', expected: { buyer: 'Mira', item: 'notebooks', quantity: 3, total_usd: 18, date: '2026-04-12' } }
+];
+
+export const sha256 = value => crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
+
+export function extractJson(value) {
+  const text = String(value ?? '');
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function objectiveScore(parsed, expected) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { validJson: false, fieldMatches: 0, fieldsTotal: Object.keys(expected).length, exact: false };
+  }
+  const expectedKeys = Object.keys(expected).sort();
+  const actualKeys = Object.keys(parsed).sort();
+  const fieldMatches = expectedKeys.filter(key => parsed[key] === expected[key]).length;
+  const exact = expectedKeys.length === actualKeys.length &&
+    expectedKeys.every((key, i) => key === actualKeys[i] && parsed[key] === expected[key]);
+  return { validJson: true, fieldMatches, fieldsTotal: expectedKeys.length, exact };
+}
+
+export function reviewSchemaValid(value) {
+  return !!value &&
+    Number.isInteger(value.A_score) && value.A_score >= 0 && value.A_score <= 5 &&
+    Number.isInteger(value.B_score) && value.B_score >= 0 && value.B_score <= 5 &&
+    ['A', 'B', 'tie'].includes(value.winner) &&
+    typeof value.reason === 'string' && value.reason.trim().length > 0;
+}
+
+export function makeReviewPrompt(taskPrompt, outputA, outputB) {
+  return [
+    'Evaluate two anonymous candidate responses to the same task.',
+    'Judge correctness and compliance with the task, not style or verbosity.',
+    'Do not guess model identities. The candidates are anonymized.',
+    'Score each candidate from 0 (incorrect/noncompliant) to 5 (fully correct/compliant).',
+    'Return JSON only: {"A_score": integer, "B_score": integer, "winner": "A"|"B"|"tie", "reason": string}.',
+    'Task: ' + taskPrompt,
+    'Candidate A: ' + outputA,
+    'Candidate B: ' + outputB
+  ].join('\n\n');
+}
+
+export function sealReceipt(fields, previousHash = null) {
+  const unsigned = { ...fields, previous_receipt_sha256: previousHash };
+  return { ...unsigned, receipt_sha256: sha256(JSON.stringify(unsigned)) };
+}
+
+export function verifyReceipt(receipt, expectedPreviousHash = null) {
+  if (!receipt || receipt.previous_receipt_sha256 !== expectedPreviousHash) return false;
+  const { receipt_sha256: supplied, ...unsigned } = receipt;
+  return typeof supplied === 'string' && supplied === sha256(JSON.stringify(unsigned));
+}
+
+async function getJson(url, init = {}) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(180000) });
+  const body = await response.text();
+  if (!response.ok) throw new Error('http_' + response.status + ':' + body.slice(0, 300));
+  try { return JSON.parse(body); } catch { throw new Error('invalid_json_response:' + body.slice(0, 300)); }
+}
+
+async function infer(model, prompt, system, metadata) {
+  const started = performance.now();
+  const result = await getJson('http://127.0.0.1:11434/api/generate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      system,
+      prompt,
+      format: 'json',
+      stream: false,
+      keep_alive: '5m',
+      options: { temperature: 0, seed: 42, num_ctx: 4096, num_predict: 256 }
+    })
+  });
+  const latencyMs = Math.max(1, Math.round(performance.now() - started));
+  if (result.model !== model || result.done !== true || typeof result.response !== 'string' || !result.response.trim()) {
+    throw new Error('real_inference_not_confirmed:' + model + ':' + JSON.stringify({
+      returnedModel: result.model ?? null, done: result.done ?? null
+    }));
+  }
+  return { output: result.response.trim(), latencyMs, evalCount: result.eval_count ?? null, totalDurationNs: result.total_duration ?? null };
+}
+
+async function main() {
+  const base = 'http://127.0.0.1:11434';
+  const discovered = await getJson(base + '/api/tags');
+  const found = new Map((discovered.models ?? []).map(item => [item.name, item]));
+  const modelMetadata = MODELS.map(model => {
+    const item = found.get(model.id);
+    if (!item || typeof item.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(item.digest)) {
+      throw new Error('model_not_discovered_or_digest_missing:' + model.id);
+    }
+    return { ...model, digest: item.digest.toLowerCase(), sizeBytes: item.size ?? null };
+  });
+
+  const outputDir = process.env.EVIDENCE_DIR || 'multiengine-evidence';
+  fs.mkdirSync(outputDir, { recursive: true });
+  const receipts = [];
+  let previousHash = null;
+  const outputs = {};
+  const reviews = [];
+  const startedAt = new Date().toISOString();
+  const wallStart = performance.now();
+
+  const record = fields => {
+    const receipt = sealReceipt(fields, previousHash);
+    previousHash = receipt.receipt_sha256;
+    receipts.push(receipt);
+    return receipt;
+  };
+
+  // Phase 1: each of the three models independently solves the same four tasks.
+  for (const model of modelMetadata) {
+    outputs[model.id] = {};
+    for (const task of TASKS) {
+      const system = 'Solve the task accurately. Follow the requested JSON schema exactly. Return no markdown.';
+      const prompt = task.prompt;
+      const result = await infer(model.id, prompt, system, {});
+      const parsed = extractJson(result.output);
+      const score = objectiveScore(parsed, task.expected);
+      outputs[model.id][task.id] = result.output;
+      record({
+        schema: 'heavenzfire.multiengine.receipt.v1',
+        phase: 'primary-inference',
+        timestamp: new Date().toISOString(),
+        model: model.id,
+        family: model.family,
+        modelDigest: model.digest,
+        taskId: task.id,
+        promptSha256: sha256(prompt),
+        output: result.output,
+        outputSha256: sha256(result.output),
+        parsedOutput: parsed,
+        objectiveScore: score,
+        inferenceExecuted: true,
+        latencyMs: result.latencyMs,
+        evalCount: result.evalCount,
+        totalDurationNs: result.totalDurationNs
+      });
+    }
+  }
+
+  // Phase 2: every model blindly reviews the other two models' answers.
+  for (const task of TASKS) {
+    const candidates = modelMetadata.map(m => ({ model: m.id, output: outputs[m.id][task.id] }));
+    const candidateA = candidates[0];
+    const candidateB = candidates[1];
+    const taskVotes = [];
+    for (const reviewer of modelMetadata) {
+      const peers = candidates.filter(candidate => candidate.model !== reviewer.id);
+      const prompt = makeReviewPrompt(task.prompt, peers[0].output, peers[1].output);
+      const system = 'You are an independent evaluator. Do not infer model identity. Judge only the task and the two anonymous outputs.';
+      const result = await infer(reviewer.id, prompt, system, {});
+      const parsed = extractJson(result.output);
+      const valid = reviewSchemaValid(parsed);
+      const review = {
+        reviewer: reviewer.id,
+        candidateA: peers[0].model,
+        candidateB: peers[1].model,
+        parsed,
+        valid
+      };
+      reviews.push({ taskId: task.id, ...review });
+      if (valid) taskVotes.push(parsed.winner);
+      record({
+        schema: 'heavenzfire.multiengine.receipt.v1',
+        phase: 'blind-peer-review',
+        timestamp: new Date().toISOString(),
+        model: reviewer.id,
+        family: reviewer.family,
+        modelDigest: reviewer.digest,
+        taskId: task.id,
+        promptSha256: sha256(prompt),
+        output: result.output,
+        outputSha256: sha256(result.output),
+        parsedReview: parsed,
+        reviewSchemaValid: valid,
+        candidateA: peers[0].model,
+        candidateASha256: sha256(peers[0].output),
+        candidateB: peers[1].model,
+        candidateBSha256: sha256(peers[1].output),
+        inferenceExecuted: true,
+        latencyMs: result.latencyMs,
+        evalCount: result.evalCount,
+        totalDurationNs: result.totalDurationNs
+      });
+    }
+    void candidateA; void candidateB;
+  }
+
+  const primary = receipts.filter(r => r.phase === 'primary-inference');
+  const peer = receipts.filter(r => r.phase === 'blind-peer-review');
+  const perModel = Object.fromEntries(modelMetadata.map(model => {
+    const rows = primary.filter(r => r.model === model.id);
+    return [model.id, {
+      tasks: rows.length,
+      exactTasks: rows.filter(r => r.objectiveScore.exact).length,
+      fieldMatches: rows.reduce((sum, r) => sum + r.objectiveScore.fieldMatches, 0),
+      fieldsTotal: rows.reduce((sum, r) => sum + r.objectiveScore.fieldsTotal, 0),
+      meanLatencyMs: Math.round(rows.reduce((sum, r) => sum + r.latencyMs, 0) / Math.max(1, rows.length))
+    }];
+  }));
+  const summary = {
+    schema: 'heavenzfire.multiengine.summary.v1',
+    runId: 'multiengine-' + (process.env.GITHUB_RUN_ID || Date.now()),
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    branch: process.env.GITHUB_REF_NAME || null,
+    commit: process.env.GITHUB_SHA || null,
+    provider: 'Ollama',
+    providerTopology: 'one ephemeral Ollama provider; three distinct model IDs',
+    modelCount: modelMetadata.length,
+    models: modelMetadata,
+    taskCount: TASKS.length,
+    primaryInferenceCount: primary.length,
+    peerReviewInferenceCount: peer.length,
+    totalRealInferenceCount: receipts.length,
+    perModel,
+    validPeerReviews: peer.filter(r => r.reviewSchemaValid).length,
+    peerReviewTotal: peer.length,
+    receiptCount: receipts.length,
+    receiptChainHead: previousHash,
+    elapsedMs: Math.round(performance.now() - wallStart),
+    allCallsConfirmedReal: receipts.every(r => r.inferenceExecuted),
+    limitations: [
+      'All three models ran as distinct model IDs through one Ollama provider on an ephemeral GitHub-hosted runner.',
+      'This proves multi-model inference and cross-review, not three independently hosted providers or a persistent deployment.',
+      'Peer-review scores are model judgments; objective task scoring is reported separately.',
+      'Small model variants were selected to fit a standard runner; results do not generalize to larger model sizes.'
+    ]
+  };
+
+  fs.writeFileSync(path.join(outputDir, 'receipts.jsonl'), receipts.map(r => JSON.stringify(r)).join('\n') + '\n');
+  fs.writeFileSync(path.join(outputDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+  fs.writeFileSync(path.join(outputDir, 'outputs.json'), JSON.stringify({ outputs, reviews }, null, 2) + '\n');
+  console.log(JSON.stringify(summary, null, 2));
+
+  if (receipts.length !== 24 || primary.length !== 12 || peer.length !== 12) {
+    throw new Error('unexpected_inference_count:' + receipts.length);
+  }
+  if (!summary.allCallsConfirmedReal || summary.validPeerReviews !== summary.peerReviewTotal) {
+    throw new Error('live_inference_or_review_gate_failed');
+  }
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.stack : String(error));
+  process.exitCode = 1;
+});
