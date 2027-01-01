@@ -10,6 +10,7 @@ on:
       - ".github/workflows/iqp-cubic-stabilizer-spoofing.yml"
   push:
     branches:
+      - main
       - "audit/iqp-cubic-stabilizer-spoofing-*"
       - "fix/iqp-cubic-stabilizer-spoofing-*"
     paths:
