@@ -1,0 +1,22 @@
+name: Treewidth certificate tests
+
+on:
+  push:
+    branches:
+      - feat/iqp-vortex-treewidth-cert-20270101
+  pull_request:
+    paths:
+      - research-engine/iqp-vortex-benchmark-v1/treewidth-certificate/**
+      - .github/workflows/iqp-treewidth-certificate.yml
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run verifier unit tests
+        working-directory: research-engine/iqp-vortex-benchmark-v1/treewidth-certificate
+        run: python -m unittest -v
