@@ -63,6 +63,34 @@ def exact_anticoncentration(probabilities: Sequence[float]) -> Estimate:
                     n, size, "exact_full_distribution")
 
 
+def collision_anticoncentration(
+    n_qubits: int,
+    samples: Iterable[str],
+) -> Estimate:
+    """Compute the SPEC's unbiased IID collision estimator.
+
+    A2_hat = 2**n * 2*C(K,2)/(N*(N-1)), where K is the number
+    of unordered equal-output pairs in the retained sample multiset.
+    The caller/receipt must establish IID provenance independently.
+    No confidence interval or tolerance is invented by this estimator.
+    """
+    if isinstance(n_qubits, bool) or not isinstance(n_qubits, int) or n_qubits < 1:
+        raise InputError("n_qubits must be a positive integer")
+    values = tuple(samples)
+    if len(values) < 2:
+        raise InputError("at least two retained samples are required")
+    if any(not isinstance(x, str) or len(x) != n_qubits or any(bit not in "01" for bit in x)
+           for x in values):
+        raise InputError("each sample must be an n-bit binary string")
+    from collections import Counter
+    counts = Counter(values)
+    collisions = sum(count * (count - 1) // 2 for count in counts.values())
+    total_pairs = len(values) * (len(values) - 1) // 2
+    value = float(1 << n_qubits) * collisions / total_pairs
+    return Estimate("anticoncentration_second_moment", value, None, None,
+                    n_qubits, len(values), "iid_unordered_collision_pairs")
+
+
 def _percentile(sorted_values: Sequence[float], q: float) -> float:
     if not sorted_values:
         raise InputError("cannot compute percentile of empty data")
