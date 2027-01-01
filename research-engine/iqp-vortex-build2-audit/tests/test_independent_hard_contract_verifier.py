@@ -6,7 +6,7 @@ v=importlib.util.module_from_spec(spec); spec.loader.exec_module(v)
 def base():
     c={"schema":v.SCHEMA,"version":"iqp-vortex-cubic-v2","family":"iqp_cubic","n":6,
        "edges":[[0,1],[1,2],[2,3],[3,4],[4,5],[0,5]],
-       "cubic_terms":[[0,1,2],[1,2,3],[2,3,4],[3,4,5]],
+       "cubic_terms":[[0,1,2],[1,2,3],[2,3,4],[3,4,5],[0,2,4]],
        "nested_cubic_terms":[],"delta":0.15,
        "a_metric":{"status":"measured","definition_id":"a-v1","value":0.498,"raw_observations":[0.498]},
        "anticoncentration":{"status":"measured","definition_id":"ac-v1","value":2.0,"raw_observations":[2.0]},
