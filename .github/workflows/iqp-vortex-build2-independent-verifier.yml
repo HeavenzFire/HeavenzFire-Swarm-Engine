@@ -1,0 +1,25 @@
+name: IQP Build 2 independent hard-contract verifier
+on:
+  push:
+    branches:
+      - "audit/iqp-vortex-independent-hard-contract-20270101"
+    paths:
+      - "research-engine/iqp-vortex-build2-audit/**"
+      - ".github/workflows/iqp-vortex-build2-independent-verifier.yml"
+  pull_request:
+    paths:
+      - "research-engine/iqp-vortex-build2-audit/**"
+      - ".github/workflows/iqp-vortex-build2-independent-verifier.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-verifier-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run independent verifier unit tests
+        run: python -m unittest discover -s research-engine/iqp-vortex-build2-audit/tests -v
