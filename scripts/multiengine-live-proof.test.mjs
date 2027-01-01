@@ -126,7 +126,7 @@ test('weighted task consensus uses historical reviewer reliability and is checke
     m1: { exact: true, fieldMatches: 2 },
     m2: { exact: false, fieldMatches: 1 },
     m3: { exact: false, fieldMatches: 0 }
-  }, ['m1', 'm2', 'm3'], { m1: 1, m2: 0.5, m3: 0.25 });
+  }, ['m1', 'm2', 'm3'], { m1: 0.5, m2: 0.25, m3: 1 });
   assert.deepEqual(result.consensusWinners, ['m1']);
   assert.deepEqual(result.objectiveWinners, ['m1']);
   assert.equal(result.matchesObjective, true);
