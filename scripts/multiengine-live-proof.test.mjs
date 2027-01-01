@@ -41,11 +41,11 @@ test('blind review prompt omits model identities and expected answer', () => {
 test('review decision is checked against objective candidate scores', () => {
   assert.equal(reviewDecisionMatchesObjective(
     { A_score: 5, B_score: 0, winner: 'A', reason: 'A is exact' },
-    { exact: true }, { exact: false }
+    { exact: true, fieldMatches: 1, fieldsTotal: 1 }, { exact: false, fieldMatches: 0, fieldsTotal: 1 }
   ), true);
   assert.equal(reviewDecisionMatchesObjective(
     { A_score: 5, B_score: 0, winner: 'A', reason: 'A is exact' },
-    { exact: true }, { exact: true }
+    { exact: true, fieldMatches: 1, fieldsTotal: 1 }, { exact: true, fieldMatches: 1, fieldsTotal: 1 }
   ), false);
   assert.equal(reviewDecisionMatchesObjective(
     { A_score: 5, B_score: 5, winner: 'tie', reason: 'Both exact' },
