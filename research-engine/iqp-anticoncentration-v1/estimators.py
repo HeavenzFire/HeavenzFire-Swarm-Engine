@@ -69,7 +69,7 @@ def collision_anticoncentration(
 ) -> Estimate:
     """Compute the SPEC's unbiased IID collision estimator.
 
-    A2_hat = 2**n * 2*C(K,2)/(N*(N-1)), where K is the number
+    A2_hat = 2**n * 2*K/(N*(N-1)), where K is the number
     of unordered equal-output pairs in the retained sample multiset.
     The caller/receipt must establish IID provenance independently.
     No confidence interval or tolerance is invented by this estimator.
