@@ -28,6 +28,11 @@ jobs:
           python research-engine/iqp-vortex-benchmark-v1/vortex-generator.py
           --out research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
           --controls-out research-engine/iqp-vortex-benchmark-v1/control-circuit-contract.json
+      - name: Generate standalone n20 circuit contract
+        run: >-
+          python research-engine/iqp-vortex-benchmark-v1/vortex-generator.py
+          --single-n 20
+          --out research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json
       - name: Independently regenerate, execute required tests, and write receipts
         run: >-
           python research-engine/iqp-vortex-benchmark-v1/independent-verifier.py
@@ -38,7 +43,7 @@ jobs:
       - name: Generate exact n20 distribution and deterministic samples
         run: >-
           python research-engine/iqp-vortex-benchmark-v1/sampler.py
-          --contract research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
+          --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json
           --seed 20270101
           --samples 1024
           --out research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
@@ -49,6 +54,7 @@ jobs:
           path: |
             research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
             research-engine/iqp-vortex-benchmark-v1/control-circuit-contract.json
+            research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json
             research-engine/iqp-vortex-benchmark-v1/generator-verification-receipt.json
             research-engine/iqp-vortex-benchmark-v1/control-verification-receipt.json
             research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json

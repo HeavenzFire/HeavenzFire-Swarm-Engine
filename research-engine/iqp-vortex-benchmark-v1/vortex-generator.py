@@ -249,15 +249,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     parser.add_argument("--controls-out")
+    parser.add_argument("--single-n", type=int,
+                        help="write one standalone circuit contract instead of the nine-size bundle")
     args = parser.parse_args()
-    Path(args.out).write_text(json.dumps(generate_bundle(), indent=2, sort_keys=True) + "\n",
+    if args.single_n is not None:
+        if args.controls_out:
+            parser.error("--controls-out cannot be combined with --single-n")
+        payload = build_contract(args.single_n)
+    else:
+        payload = generate_bundle()
+    Path(args.out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\\n",
                               encoding="utf-8")
     if args.controls_out:
         Path(args.controls_out).write_text(
-            json.dumps(generate_control_bundle(), indent=2, sort_keys=True) + "\n",
+            json.dumps(generate_control_bundle(), indent=2, sort_keys=True) + "\\n",
             encoding="utf-8"
         )
-
 
 if __name__ == "__main__":
     main()
