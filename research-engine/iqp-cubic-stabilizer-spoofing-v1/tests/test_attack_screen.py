@@ -69,6 +69,12 @@ class AttackerScreenTests(unittest.TestCase):
         bad=json.loads(json.dumps(self.receipt));bad["circuits"][0]["arms"]["low_rank_mps"]["chi_max"]=8192
         with self.assertRaisesRegex(ValueError,"MPS execution/chi cap"):verify.verify_receipt(bad,self.bundle)
 
+    def test_verifier_recomputes_stabilizer_predicate_from_candidate(self):
+        bad=json.loads(json.dumps(self.receipt))
+        bad["circuits"][0]["arms"]["stabilizer"]["applicability"]["status"]="APPLICABLE"
+        with self.assertRaisesRegex(ValueError,"predicate mismatch against candidate"):
+            verify.verify_receipt(bad,self.bundle)
+
     def test_verifier_rejects_receipt_circuit_hash_mismatch(self):
         bad=json.loads(json.dumps(self.receipt));bad["circuits"][0]["circuit_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"circuit hash does not match"):
