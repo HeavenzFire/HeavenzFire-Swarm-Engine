@@ -8,7 +8,10 @@ import {
   reviewDecisionMatchesObjective,
   objectiveReviewOutcome,
   sealReceipt,
-  verifyReceipt
+  verifyReceipt,
+  REVIEW_FORMAT,
+  historicalReviewerWeights,
+  buildNextRunPlan
 } from './multiengine-live-proof.mjs';
 
 test('extractJson accepts a JSON object embedded in surrounding text', () => {
@@ -74,4 +77,40 @@ test('receipt hash chain verifies and detects tampering', () => {
   assert.equal(verifyReceipt(second, first.receipt_sha256), true);
   assert.equal(verifyReceipt(second, null), false);
   assert.equal(verifyReceipt({ ...second, task_id: 'tampered' }, first.receipt_sha256), false);
+});
+
+
+test('review schema is strict and compatible with constrained JSON generation', () => {
+  assert.deepEqual(REVIEW_FORMAT.required, ['A_score', 'B_score', 'winner', 'reason']);
+  assert.equal(REVIEW_FORMAT.additionalProperties, false);
+  assert.equal(reviewSchemaValid({ A_score: 4, B_score: 2, winner: 'A', reason: 'A is correct' }), true);
+  assert.equal(reviewSchemaValid({ A_score: 4, B_score: 2, winner: 'A' }), false);
+  assert.equal(reviewSchemaValid({ A_score: 4, B_score: 2, winner: 'A', reason: 'ok', extra: true }), false);
+});
+
+test('historical reviewer weights carry measured accuracy into the next run', () => {
+  const models = [{ id: 'qwen' }, { id: 'llama' }, { id: 'gemma' }];
+  assert.deepEqual(historicalReviewerWeights({
+    perReviewer: {
+      qwen: { decisionAccuracy: 1 },
+      llama: { decisionAccuracy: 0.8 },
+      gemma: { decisionAccuracy: 0.1 }
+    }
+  }, models), { qwen: 1, llama: 0.85, gemma: 0.325 });
+  assert.deepEqual(historicalReviewerWeights(null, models), { qwen: 1, llama: 1, gemma: 1 });
+});
+
+test('next-run plan prioritizes measured failures instead of claiming success', () => {
+  const plan = buildNextRunPlan({
+    runId: 'multiengine-test',
+    perModel: { gemma: { exactTasks: 2, tasks: 4 } },
+    perReviewer: { llama: { decisionAccuracy: 0.25, schemaRate: 1 } },
+    validPeerReviews: 12,
+    peerReviewTotal: 12,
+    weightedPeerReviewDecisionAccuracy: 0.25
+  });
+  assert.equal(plan.basedOnRun, 'multiengine-test');
+  assert.ok(plan.actions.some(action => action.model === 'llama' && action.priority === 'high'));
+  assert.ok(plan.actions.some(action => action.model === 'gemma'));
+  assert.ok(plan.actions.some(action => action.action.includes('advisory')));
 });
