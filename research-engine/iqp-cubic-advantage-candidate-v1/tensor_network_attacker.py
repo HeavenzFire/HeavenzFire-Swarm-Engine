@@ -102,8 +102,8 @@ def validate_instance(instance: dict) -> dict:
     if not isinstance(instance, dict) or instance.get("schema") != SCHEMA:
         return {"valid": False, "errors": ["instance schema mismatch"]}
     n, triples = instance.get("n"), instance.get("triples")
-    if n not in CONTRACT["n"]:
-        errors.append("n must be one of 30, 40, 50")
+    if type(n) is not int or n not in CONTRACT["n"]:
+        return {"valid": False, "errors": ["n must be one of 30, 40, 50"]}
     if not isinstance(triples, list):
         errors.append("triples must be an array")
         triples = []
@@ -284,6 +284,7 @@ def score_distribution(probabilities: Sequence[float], samples: Sequence[int]) -
 def not_run_receipt(instance_digest: str | None = None, plan: dict | None = None) -> dict:
     return {
         "schema": RECEIPT_SCHEMA, "verdict": "ABSTAIN",
+        "contract_targets": CONTRACT,
         "execution_status": "NOT RUN", "model_adapter_status": "NOT IMPLEMENTED",
         "instance_sha256": instance_digest, "plan": plan,
         "mps_chi_ceiling": 4096, "mps_arm_status": "NOT RUN",
