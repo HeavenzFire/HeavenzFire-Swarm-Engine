@@ -21,6 +21,7 @@ def make_sample_receipt(contract, samples, probabilities):
     sbytes = ("\n".join(samples) + "\n").encode("ascii")
     unsigned = {
         "schema": "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
+        "sampler_kind": "exact_statevector",
         "n": contract["n"],
         "bit_order": contract["bit_order"],
         "circuit_sha256": contract["circuit_sha256"],
@@ -28,6 +29,7 @@ def make_sample_receipt(contract, samples, probabilities):
         "samples": samples,
         "samples_sha256": "sha256:" + hashlib.sha256(sbytes).hexdigest(),
         "probability_vector_sha256": "sha256:" + hashlib.sha256(pbytes).hexdigest(),
+        "sampling_distribution_sha256": "sha256:" + hashlib.sha256(pbytes).hexdigest(),
         "resource_ledger": {
             "requested_samples": len(samples), "emitted_samples": len(samples),
             "retained_samples": len(samples), "rejected_samples": 0, "attempts": 1
@@ -140,6 +142,28 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.append(node.module)
         self.assertFalse(any("sampler" in name or "iqp_circuit" in name for name in imported))
+
+    def test_approximate_distribution_is_scored_not_compared_to_ideal_hash(self):
+        contract = gen.build_contract(4)
+        ideal = oracle.independent_probabilities(contract)
+        uniform = oracle.np.full(1 << 4, 1.0 / (1 << 4), dtype=oracle.np.float64)
+        rng = oracle.np.random.Generator(oracle.np.random.PCG64(7))
+        indices = rng.choice(1 << 4, size=oracle.REQUIRED_SAMPLES, p=uniform)
+        samples = [format(int(index), "04b") for index in indices]
+        receipt = make_sample_receipt(contract, samples, uniform)
+        receipt["sampler_kind"] = "mps_approximation"
+        import hashlib
+        distribution_hash = "sha256:" + hashlib.sha256(uniform.astype("<f8").tobytes()).hexdigest()
+        receipt["probability_vector_sha256"] = distribution_hash
+        receipt["sampling_distribution_sha256"] = distribution_hash
+        rehash_receipt(receipt)
+        result = oracle.score_receipt(contract, receipt, bootstrap_resamples=100)
+        self.assertEqual(result["sampler_kind"], "mps_approximation")
+        self.assertEqual(result["independent_probability_vector_sha256"],
+                         "sha256:" + hashlib.sha256(ideal.astype("<f8").tobytes()).hexdigest())
+        self.assertNotEqual(result["sampling_distribution_sha256"],
+                            result["independent_probability_vector_sha256"])
+        self.assertNotEqual(result["verdict"], "PASS")
 
 if __name__ == "__main__":
     unittest.main()

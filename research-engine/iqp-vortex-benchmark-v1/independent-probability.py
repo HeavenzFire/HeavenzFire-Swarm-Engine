@@ -133,6 +133,15 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         raise ValueError("sampler receipt circuit identity mismatch")
     if sampler_receipt.get("n") != n or sampler_receipt.get("bit_order") != contract.get("bit_order"):
         raise ValueError("sampler receipt size/bit-order mismatch")
+    sampler_kind = sampler_receipt.get("sampler_kind", "exact_statevector")
+    if sampler_kind not in {"exact_statevector", "mps_approximation", "uniform_baseline"}:
+        raise ValueError("unsupported sampler_kind")
+    sampling_distribution_hash = sampler_receipt.get(
+        "sampling_distribution_sha256", sampler_receipt.get("probability_vector_sha256")
+    )
+    if (not isinstance(sampling_distribution_hash, str) or
+            sampler_receipt.get("probability_vector_sha256") != sampling_distribution_hash):
+        raise ValueError("sampling distribution hash fields do not reconcile")
     unsigned_receipt = {key: value for key, value in sampler_receipt.items()
                         if key not in {"receipt_sha256", "receipt_canonical_bytes"}}
     canonical_receipt = verifier.canonical(unsigned_receipt)
@@ -166,8 +175,8 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         raise ArithmeticError(f"independent oracle normalization outside tolerance: {probability_sum!r}")
     probability_bytes = np.asarray(probabilities, dtype="<f8").tobytes(order="C")
     probability_hash = sha256(probability_bytes)
-    if sampler_receipt.get("probability_vector_sha256") != probability_hash:
-        raise ValueError("independent probability oracle hash mismatch")
+    if sampler_kind == "exact_statevector" and sampling_distribution_hash != probability_hash:
+        raise ValueError("exact sampler probability hash differs from independent oracle")
     indices = np.fromiter((int(sample, 2) for sample in samples), dtype=np.uint32,
                           count=sample_count)
     observed = (float(1 << n) * probabilities[indices]) - 1.0
@@ -193,6 +202,8 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         "n": n,
         "circuit_sha256": contract["circuit_sha256"],
         "sampler_receipt_sha256": sampler_receipt.get("receipt_sha256"),
+        "sampler_kind": sampler_kind,
+        "sampling_distribution_sha256": sampling_distribution_hash,
         "independent_oracle_algorithm": "spin-mask-phase+2d-walsh-hadamard/1",
         "independent_probability_vector_sha256": probability_hash,
         "sample_count": sample_count,
@@ -230,6 +241,8 @@ def main():
     parser.add_argument("--sampler-receipt", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--bootstrap-resamples", type=int, default=BOOTSTRAP_RESAMPLES)
+    parser.add_argument("--allow-nonpass", action="store_true",
+                        help="write FAIL/ABSTAIN receipts without failing the process (for attacker arms)")
     args = parser.parse_args()
     contract = verifier.strict_json_loads(Path(args.contract).read_bytes())
     sampler_receipt = verifier.strict_json_loads(Path(args.sampler_receipt).read_bytes())
@@ -242,7 +255,7 @@ def main():
                       "xeb_ci95_lower_hex": receipt["linear_xeb_ci95_lower_hex"],
                       "oracle_hash": receipt["independent_probability_vector_sha256"]},
                      sort_keys=True))
-    if receipt["verdict"] != "PASS":
+    if receipt["verdict"] != "PASS" and not args.allow_nonpass:
         raise SystemExit(1)
 
 

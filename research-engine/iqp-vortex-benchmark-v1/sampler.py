@@ -126,6 +126,7 @@ def sample_exact(contract, seed, sample_count):
     unsigned = {
         "schema": "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
         "experiment_family": "iqp_quadratic",
+        "sampler_kind": "exact_statevector",
         "n": N_EXACT,
         "bit_order": "qubit_0_most_significant; exactly_n_bits",
         "circuit_sha256": contract["circuit_sha256"],
@@ -134,6 +135,7 @@ def sample_exact(contract, seed, sample_count):
         "probability_dtype": "little-endian-float64",
         "probability_count": 1 << N_EXACT,
         "probability_vector_sha256": sha256(probability_bytes),
+        "sampling_distribution_sha256": sha256(probability_bytes),
         "normalization_observed_hex": normalization.hex(),
         "normalization_tolerance": "5e-10",
         "rng_algorithm": RNG_ALGORITHM,
