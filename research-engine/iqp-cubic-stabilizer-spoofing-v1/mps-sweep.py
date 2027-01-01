@@ -6,7 +6,11 @@ using routed nearest-neighbour CNOTs, truncating every two-site update by SVD.
 The final H^n is applied before computational-basis sampling (standard IQP readout).
 """
 from __future__ import annotations
-import argparse, hashlib, json, math, os, platform, resource, time, unicodedata, tempfile
+import argparse, hashlib, json, math, os, platform, time, unicodedata, tempfile
+try:
+    import resource
+except ImportError:
+    resource=None
 from pathlib import Path
 import numpy as np
 
@@ -176,7 +180,13 @@ def gate_count(circuit):
         if t["phase_k"]:count+=2*((2*(k-i-1)+1)+(2*(k-j-1)+1))
     return count
 def preflight(n,gates,chi):
-    return int(gates*(4/3)*(2*chi)**3),int(256*chi*chi)
+    # Conservative cubic upper bound for complex SVD work on a (2chi)x(2chi) matrix.
+    return int(gates*20*(2*chi)**3),int(256*chi*chi)
+
+def peak_rss_bytes():
+    if resource is None:raise RuntimeError("peak RSS measurement is supported only on POSIX/Linux runners")
+    value=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(value if platform.system()=="Darwin" else value*1024)
 
 def run_chi(circuit,chi,*,samples=SAMPLE_COUNT,out_dir="/tmp/mps-output"):
     n=circuit["n"];gates=gate_count(circuit);flops,mem=preflight(n,gates,chi)
@@ -186,6 +196,7 @@ def run_chi(circuit,chi,*,samples=SAMPLE_COUNT,out_dir="/tmp/mps-output"):
     Path(out_dir).mkdir(parents=True,exist_ok=True)
     start=time.perf_counter();m=MPS(n,chi)
     for term in circuit["cubic_terms"]:
+        if time.perf_counter()-start>=WALL_CAP_SECONDS:raise RuntimeError("per-attempt wall budget exhausted")
         i,j,k=term["vertices"];m.cubic(i,j,k,term["phase_k"])
     m.final_hadamards()
     seed=(SEED_DOMAIN+"|"+circuit["circuit_sha256"]+"|"+str(chi)).encode()
@@ -228,6 +239,8 @@ def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp
                     attempt={"chi":chi,"status":"ABSTAIN","reason":"numerical execution failed: "+type(exc).__name__,
                         "error_detail":str(exc)[:240],"estimated_svd_flops":flops,"estimated_workspace_bytes":mem}
                 if attempt["status"]=="EXECUTED":total_flops_used+=flops
+            for field in ("estimated_svd_flops","estimated_workspace_bytes"):
+                if field in attempt:attempt[field]=str(attempt[field])
             attempts.append(attempt)
         rows.append({"n":c["n"],"density_target_basis_points":density_bp,"circuit_sha256":c["circuit_sha256"],
             "status":"PASS" if any(x["status"]=="EXECUTED" for x in attempts) else "ABSTAIN","attempts":attempts,
@@ -235,6 +248,7 @@ def build_receipt(bundle,head_sha=None,run_id=None,*,sizes=(30,40,50),density_bp
     receipt={"schema":"heavenzfire.iqp-cubic-mps-sweep/1","engine":"numpy-complex128-routed-two-site-SVD/1",
         "numpy_version":np.__version__,"python_version":platform.python_version(),"branch_head":head_sha,"workflow_run_id":run_id,
         "resource_caps":{"wall_seconds":WALL_CAP_SECONDS,"sweep_wall_seconds":SWEEP_WALL_CAP_SECONDS,"host_ram_bytes":MEMORY_CAP_BYTES,"flop_preflight_cap":FLOP_PREFLIGHT_CAP,"total_svd_flop_budget":TOTAL_FLOP_CAP},
+        "sweep_wall_seconds_elapsed":time.monotonic()-sweep_start,
         "chi_values":list(CHIS),"sample_count":samples,"circuits":rows,"benchmark_verdict":"ABSTAIN",
         "xeb_tvd":{"status":"UNAVAILABLE","reason":"no independently attested exact probabilities for n=30/40/50"},
         "receipt_sha256":None}
@@ -246,7 +260,10 @@ def main():
     p.add_argument("--sizes",default="30,40,50");p.add_argument("--density-bp",type=int,default=2500)
     p.add_argument("--head-sha",default=os.environ.get("GITHUB_SHA"));p.add_argument("--run-id",default=os.environ.get("GITHUB_RUN_ID"))
     p.add_argument("--samples",type=int,default=SAMPLE_COUNT);p.add_argument("--out-dir",default="/tmp/mps-output")
-    a=p.parse_args();bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
+    a=p.parse_args()
+    if tuple(int(x) for x in a.sizes.split(","))!=(30,40,50) or a.density_bp!=2500 or a.samples!=SAMPLE_COUNT:
+        p.error("this verified CI profile supports only sizes 30,40,50; density-bp 2500; samples 10000")
+    bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
     receipt=build_receipt(bundle,a.head_sha,a.run_id,sizes=tuple(int(x) for x in a.sizes.split(",")),
         density_bp=a.density_bp,out_dir=a.out_dir,samples=a.samples)
     atomic_write(a.out,canonical_bytes(receipt))
