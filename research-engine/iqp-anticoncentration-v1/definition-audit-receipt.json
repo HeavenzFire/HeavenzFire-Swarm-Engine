@@ -106,7 +106,7 @@
       "iid_collision_estimator": "A2_hat = 2^n * 2*K/(N*(N-1)), where K is the total number of unordered equal-output sample pairs and N is retained IID sample count.",
       "estimator_implementation": "collision_anticoncentration requires explicit IID attestation.",
       "measurement_status": "NOT RUN",
-      "collision_estimator_uncertainty_status": "NOT IMPLEMENTED: collision estimator currently returns null confidence limits; protocol asks for a deterministic-seed bootstrap interval.",
+      "collision_estimator_uncertainty_status": "NOT IMPLEMENTED: collision_anticoncentration returns null confidence limits; the protocol requests a deterministic-seed bootstrap interval. The separate sampled-probability bootstrap is a different estimator and is not silently substituted.",
       "target": 2,
       "target_acceptance_rule": null,
       "target_acceptance_verdict": "ABSTAIN",
@@ -140,5 +140,12 @@
     "MPS chi sweep through 4096",
     "Build 2 independent verifier execution"
   ],
-  "claim_boundary": "This receipt audits definitions and available evidence only. It is not an experiment result and makes no quantum-advantage claim."
+  "claim_boundary": "This receipt audits definitions and available evidence only. It is not an experiment result and makes no quantum-advantage claim.",
+  "collision_formula_reconciliation": {
+    "source_path": "research-engine/iqp-cubic-advantage-candidate-v1/CONTRACT.md",
+    "source_before_audit": "The prior wording applied C(N_collisions,2) after defining N_collisions as the number of unordered equal-output pairs; that counts pairs-of-pairs and is not the unbiased pair-collision estimator.",
+    "corrected_definition": "For N retained IID samples, K = sum_x C(N_x,2) is the total number of unordered equal-output sample pairs. A2_hat = 2^n * 2K / (N*(N-1)).",
+    "correction_included_in_this_audit_branch": true,
+    "frozen_build1_spec_modified": false
+  }
 }
