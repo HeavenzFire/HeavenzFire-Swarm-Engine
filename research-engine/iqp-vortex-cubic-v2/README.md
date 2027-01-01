@@ -1,43 +1,55 @@
-# Cubic-v2 MPS validation (exploratory)
+# Cubic-v2 MPS validation and scaling experiments
 
-This directory contains a small-system correctness harness for the separate
-`iqp_cubic` / `iqp-vortex-cubic-v2` experiment namespace.
+This directory contains an exploratory implementation for the separate cubic-v2
+IQP experiment. It is deliberately isolated from frozen Build 1.
 
-**Isolation rule:** this is not Build 1. It uses a monomial bit-variable phase
-`f(z)=sum theta_S product(z[q] for q in S)`; the frozen Build-1 specification
-uses spin variables, integer phase coefficients, and its own canonical hashes.
-No file, hash, result, or receipt here may be imported into Build-1 evidence.
+## Mathematical convention
 
-## What is implemented
+The experiment uses the monomial bit-variable phase
+`f(z)=sum_S theta_S product(z[q] for q in S)` and output state
+`H^n diag(exp(i f(z))) H^n |0>`. Build 1 has a different frozen spin-variable
+and integer-phase contract. Do not mix files, hashes, receipts, or results
+between these namespaces.
 
-- Exact complex128 statevector reference using an in-place Walsh-Hadamard transform.
-- Gate-by-gate MPS application of diagonal two- and three-body phase gates.
-- SVD refactorization with a configurable maximum bond dimension.
-- Logical-qubit ordering support and explicit output bit-order conversion.
-- Exact-vs-MPS state fidelity, maximum amplitude error, and norm diagnostics.
-- Small deterministic fixtures at n=3,4,5,6, including reversed ordering.
+## Components
 
-## Run
+- `mps_validation.py`: exact Walsh-Hadamard statevector and gate-by-gate MPS.
+- Nonlocal two-/three-body diagonal gates are routed to adjacent MPS sites with
+  explicit physical SWAPs; each phase gate is applied to a compact contiguous
+  block, then the dynamic logical-to-site map is maintained.
+- Bond truncation is controlled by chi. The simulator records maximum bond,
+  SWAP count, and cumulative discarded squared singular-value weight.
+- NumPy SVD is attempted first; SciPy LAPACK `gesvd` is the convergence
+  fallback.
+- `tests/test_mps_validation.py`: small exact-vs-MPS correctness tests,
+  including nonlocal cubic supports and reverse initial ordering.
+- `benchmark_mps.py`: deterministic n=8,10,12,14,16,18 sweep over cubic
+  densities 0.1 and 1/3, chi 64/128/256, and natural/reverse/span-local
+  orderings. It reports fidelity, linear XEB, max bond, SWAP count, discarded
+  weight, and runtime.
+- `.github/workflows/cubic-v2-mps-scaling.yml`: runs the sweep and uploads the
+  JSON result artifact.
+- `.github/workflows/cubic-v2-mps-validation.yml`: runs correctness tests.
 
-From the repository root:
+## Run locally
 
 ```bash
-python -m pip install numpy
+python -m pip install "numpy==2.2.6" "scipy==1.15.3"
 python -m unittest discover -s research-engine/iqp-vortex-cubic-v2/tests -v
+python research-engine/iqp-vortex-cubic-v2/benchmark_mps.py
 ```
 
-The CI workflow runs this command for changes in this directory.
+## Interpretation and limits
 
-## Pass criteria
+A passing exact cross-check validates only the implementation on those fixtures.
+The n=8..18 benchmark is a classical MPS approximation experiment, not a
+quantum-device experiment. Linear XEB here is computed by comparing an MPS
+approximation's output probabilities with the exact small-n distribution; it
+is not sampled XEB and does not establish quantum advantage.
 
-For untruncated small fixtures, state fidelity must be at least
-`1 - 1e-10`, and maximum absolute amplitude error must be at most `1e-10`.
-The truncated smoke test checks finite values and normalization only.
-
-## Limitations
-
-This is a correctness harness, not an optimized production MPS simulator.
-It uses dense block contraction and SVD, only tests small systems, and does not
-measure sampling cost, large-n scaling, physical gate noise, XEB, or quantum
-advantage. A passing test establishes implementation agreement on the listed
-fixtures only.
+The span-local ordering is a deterministic pair-swap local minimum of the
+sum of hyperedge spans, not a globally optimal ordering. MPS SWAP routing and
+dense statevector output contraction are research reference code, not an
+optimized production tensor-network simulator. Physical gate noise, sampling
+cost, large-n scaling beyond n=18, and independent simulator cross-validation
+remain separate work.
