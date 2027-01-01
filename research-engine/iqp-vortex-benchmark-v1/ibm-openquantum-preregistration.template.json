@@ -1,0 +1,86 @@
+{
+  "schema": "heavenzfire.iqp.ibm-openquantum-preregistration.v1",
+  "package_id": "iqp-vortex-ibm-openquantum/0.1.0-draft",
+  "status": "DRAFT_NOT_PREREGISTERED",
+  "parent_protocol_commit": "60565bb52c2324d353e1629b2fdaa3a610215b86",
+  "candidate_contract": {
+    "treewidth_min_inclusive": 25,
+    "cubic_density_min_inclusive": 0.25,
+    "nested_cubic_forbidden": true,
+    "delta": 0.15,
+    "a": 0.498,
+    "anticoncentration_target": 2.0,
+    "mps_chi_threshold": 4096,
+    "canonical_jcs_sha256": null,
+    "generator_commit": null,
+    "independent_verifier_commit": null,
+    "cubic_density_definition_id": null,
+    "nested_cubic_predicate_id": null,
+    "delta_semantics_id": null,
+    "anticoncentration_statistic_id": null
+  },
+  "backend": {
+    "ibm_candidate": "ibm_kingston",
+    "ibm_family": "Heron r2",
+    "ibm_documented_qubits": 156,
+    "ibm_open_plan_max_qpu_seconds_per_rolling_28d": 600,
+    "ibm_authorized_qpu_seconds": 0,
+    "open_quantum_candidate": "Public Compute",
+    "open_quantum_authorized": false,
+    "open_quantum_public_data_disclosure_accepted": false,
+    "selected_provider": null,
+    "selected_backend": null,
+    "calibration_snapshot_sha256": null
+  },
+  "budget": {
+    "currency": "USD",
+    "spend_authorized": 0,
+    "paid_fallback_allowed": false,
+    "ibm_qpu_seconds_ceiling": 600,
+    "ibm_qpu_seconds_reserved": 0,
+    "open_quantum_credit_budget_authorized": 0,
+    "max_jobs_authorized": 0,
+    "max_attempts_per_arm": 3,
+    "quote_sha256": null
+  },
+  "execution": {
+    "offline_dry_run_authorized": true,
+    "local_simulator_authorized": false,
+    "provider_signup_authorized": false,
+    "account_linking_authorized": false,
+    "quote_request_authorized": false,
+    "job_submission_authorized": false,
+    "external_contact_authorized": false,
+    "publication_authorized": false,
+    "incident_757b2b9_touched": false,
+    "main_write_authorized": false,
+    "merge_authorized": false
+  },
+  "preregistration": {
+    "timestamp_utc": null,
+    "protocol_sha256": null,
+    "analysis_code_sha256": null,
+    "seed_manifest_commitment_sha256": null,
+    "independent_verifier": null,
+    "blinding_plan_sha256": null,
+    "exclusion_policy_sha256": null
+  },
+  "analysis": {
+    "anticoncentration_formula": null,
+    "normalization": null,
+    "estimator": null,
+    "confidence_interval_method": null,
+    "replicate_count": null,
+    "sample_count_per_replicate": null,
+    "classical_equal_resource_caps": null,
+    "advantage_decision_rule": null
+  },
+  "status_semantics": {
+    "missing_contract_semantics": "ABSTAIN",
+    "missing_certificate": "ABSTAIN",
+    "missing_independent_oracle": "ABSTAIN",
+    "missing_raw_samples": "ABSTAIN",
+    "no_execution": "NOT RUN",
+    "deterministic_contract_violation": "FAIL"
+  }
+}
