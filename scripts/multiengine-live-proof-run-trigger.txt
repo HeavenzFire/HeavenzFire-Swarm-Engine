@@ -1,1 +1,1 @@
-Run strengthened Qwen + Llama + Gemma live inference and blind cross-review. Objective answer scoring and independent receipt verification enabled.
+Retrigger after correcting blind-review test fixtures and objective field-level winner comparison. Target: Qwen + Llama + Gemma.
