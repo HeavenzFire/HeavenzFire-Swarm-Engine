@@ -108,29 +108,50 @@ def compare(sampler, attacker):
             "attacker_minus_sampler_tvd": mean_ci(tvd_delta)}
 
 
-def read_run_manifest(path: Path):
+def read_run_manifest(path: Path, contract_circuit_sha256: str):
     raw = path.read_bytes()
     manifest = json.loads(raw.decode("utf-8"))
-    if not isinstance(manifest, dict) or set(manifest) != set(SOURCES):
-        raise ValueError("run manifest must define exactly the three source names")
+    if (manifest.get("schema") != "heavenzfire.iqp-xeb-tvd-integration-inputs/1"
+            or manifest.get("protocol") != "iqp-vortex-xeb-tvd-n20/1.0.0"
+            or manifest.get("n") != N
+            or manifest.get("contract_circuit_sha256") != contract_circuit_sha256
+            or manifest.get("replicate_count") != BATCHES
+            or manifest.get("samples_per_replicate") != BATCH_SIZE):
+        raise ValueError("integration manifest does not match the frozen n=20 protocol/contract")
+    sources = manifest.get("sources")
+    if not isinstance(sources, dict) or set(sources) != set(SOURCES):
+        raise ValueError("integration manifest must define exactly the three source streams")
     seen = set()
     for source in SOURCES:
-        item = manifest[source]
+        item = sources[source]
         if not isinstance(item, dict) or not isinstance(item.get("algorithm"), str) or not item["algorithm"]:
             raise ValueError(f"{source} must declare a nonempty algorithm")
         if not isinstance(item.get("version"), str) or not item["version"]:
             raise ValueError(f"{source} must declare a nonempty implementation version")
-        seeds = item.get("seeds")
-        if not isinstance(seeds, list) or len(seeds) != BATCHES or any(not isinstance(s, str) or not s for s in seeds):
-            raise ValueError(f"{source} must declare {BATCHES} nonempty replicate seeds")
-        if len(set(seeds)) != BATCHES:
-            raise ValueError(f"{source} replicate seeds must be unique")
-        for seed in seeds:
+        if not isinstance(item.get("replicates"), list) or len(item["replicates"]) != BATCHES:
+            raise ValueError(f"{source} must declare exactly {BATCHES} replicates")
+        for replicate in item["replicates"]:
+            seed = replicate.get("seed_u64")
+            if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < (1 << 64):
+                raise ValueError(f"{source} replicate seed must be unsigned 64-bit integer")
             if seed in seen:
                 raise ValueError("all 60 source/replicate seeds must be globally unique")
             seen.add(seed)
-    mps = manifest["mps_attacker"]
-    if mps.get("bond_dimension") != 64 or mps.get("truncation") != "left-to-right sequential Schmidt SVD; retain top 64; renormalize after each cut":
+            if replicate.get("sample_count") != BATCH_SIZE:
+                raise ValueError("each replicate must contain exactly 50,000 samples")
+            for field in ("receipt_file", "samples_file"):
+                if not isinstance(replicate.get(field), str) or not replicate[field]:
+                    raise ValueError(f"replicate missing {field}")
+            for field in ("receipt_sha256", "samples_sha256"):
+                if not isinstance(replicate.get(field), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", replicate[field]):
+                    raise ValueError(f"replicate has invalid {field}")
+        if not isinstance(item.get("aggregate_samples_file"), str) or not item["aggregate_samples_file"]:
+            raise ValueError(f"{source} missing aggregate_samples_file")
+        if not isinstance(item.get("aggregate_samples_sha256"), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", item["aggregate_samples_sha256"]):
+            raise ValueError(f"{source} has invalid aggregate sample digest")
+    mps = sources["mps_attacker"]
+    if (mps.get("bond_dimension") != 64
+            or mps.get("truncation") != "left-to-right sequential Schmidt SVD; retain top 64; renormalize after each cut"):
         raise ValueError("MPS attacker must match frozen chi=64 truncation protocol")
     return manifest, raw
 
@@ -165,12 +186,17 @@ def read_contract(path: Path):
 
 def evaluate_files(probability_path: Path, sample_paths: dict, contract_path: Path, manifest_path: Path):
     contract = read_contract(contract_path)
-    manifest, manifest_bytes = read_run_manifest(manifest_path)
+    manifest, manifest_bytes = read_run_manifest(manifest_path, contract['circuit_sha256'])
     probabilities, probability_bytes = read_probabilities(probability_path)
     per_source = {}
     internal = {}
     for source in SOURCES:
         path = Path(sample_paths[source])
+        source_manifest = manifest["sources"][source]
+        if path.name != source_manifest["aggregate_samples_file"]:
+            raise ValueError(f"{source} aggregate sample filename differs from manifest")
+        if sha256_file(path) != source_manifest["aggregate_samples_sha256"]:
+            raise ValueError(f"{source} aggregate sample digest differs from manifest")
         samples = read_samples(path)
         result = evaluate_source(samples, probabilities)
         # Keep batch values internally for paired confidence intervals.
@@ -221,7 +247,10 @@ def evaluate_files(probability_path: Path, sample_paths: dict, contract_path: Pa
         "sample_inputs": {
             source: {"file": Path(sample_paths[source]).name,
                      "sha256": sha256_file(Path(sample_paths[source])),
-                     "sample_count": SAMPLE_COUNT}
+                     "sample_count": SAMPLE_COUNT,
+                     "algorithm": manifest["sources"][source]["algorithm"],
+                     "version": manifest["sources"][source]["version"],
+                     "replicates": manifest["sources"][source]["replicates"]}
             for source in SOURCES
         },
         "estimators": {
