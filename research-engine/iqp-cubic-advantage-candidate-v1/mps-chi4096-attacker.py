@@ -112,7 +112,8 @@ def run_circuit(n, terms, phase_map, chi, sample_count=0, seed=0):
     # MPS physical order is the optimized logical order. Keep both maps explicit.
     logical_to_pos={q:i for i,q in enumerate(order)}
     mps=initial_plus(n); disc=[]; swaps=0
-    for term in terms:
+    for item in terms:
+        term=tuple(item["vertices"])
         logical=sorted(term,key=lambda q:logical_to_pos[q])
         pos=[logical_to_pos[q] for q in logical]
         # Bring the three logical wires together using adjacent SWAPs.
@@ -125,7 +126,7 @@ def run_circuit(n, terms, phase_map, chi, sample_count=0, seed=0):
                 logical_to_pos={q:i for i,q in enumerate(order)}
                 target-=1
             pos=[logical_to_pos[q] for q in logical]
-        angle=phase_map[str(next(t["phase_k"] for t in terms if tuple(t["vertices"])==tuple(term)))]
+        angle=phase_map[str(item["phase_k"])]
         d1,d2=_apply_three(mps,pos[0],float(angle),chi); disc.extend((d1,d2))
         # Recompute maps after the swaps already recorded.
     samples=sample_mps(mps,sample_count,seed) if sample_count else []
