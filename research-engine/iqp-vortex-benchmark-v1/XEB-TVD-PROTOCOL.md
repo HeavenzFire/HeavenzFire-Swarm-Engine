@@ -66,4 +66,6 @@ The machine receipt records protocol ID, n/dimension, frozen contract bundle byt
 
 ## Current execution status
 
-The evaluator and metric unit tests are an implementation slice only. No n=20 ideal probability vector, candidate sampler stream, uniform stream, MPS stream, or 60-seed provenance manifest is present in this commit. Therefore the experiment is **NOT RUN** and no measured XEB/TVD values or performance conclusion may be reported.
+The branch now contains a CI stream-generation workflow and deterministic generator for 20 independently seeded 50,000-sample replicates per source (1,000,000 samples/source total). It pins the exact sampler source revision and the MPS reference implementation revision, verifies the ideal probability-vector digest against the phase-audit value, checks independent MPS amplitudes against the sampler probability vector, and writes per-replicate sample/receipt hashes plus a 60-seed manifest. The workflow uploads the complete streams and evaluator receipt, including ABSTAIN outcomes.
+
+A green generator/unit-test workflow is not an experiment receipt. Until the current branch's stream-generation workflow completes and its artifact is independently inspected, the XEB/TVD experiment remains **NOT RUN**. No performance conclusion or advantage claim is authorized.
