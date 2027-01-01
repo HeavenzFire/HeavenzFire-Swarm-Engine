@@ -1,150 +1,134 @@
-"""Exploratory gate-by-gate MPS reference for the separate cubic-v2 experiment.
-
-This module uses the monomial bit convention
-    f(z) = sum_terms theta * product(z[q] for q in support)
-and amplitudes H^n diag(exp(i f(z))) H^n |0>.
-It is intentionally NOT the frozen Build-1 spin-variable / integer-phase contract.
-"""
+"""Cubic-v2 MPS reference using adjacent SWAP routing. Isolated from Build 1."""
 from __future__ import annotations
-
 from typing import Iterable, Sequence
-
 import numpy as np
 
 Gate = tuple[tuple[int, ...], float]
 
-
 def _validate(n: int, gates: Iterable[Gate], chi: int) -> list[Gate]:
-    if n < 1:
-        raise ValueError("n must be positive")
-    if chi < 1:
-        raise ValueError("chi must be positive")
-    checked: list[Gate] = []
+    if n < 1 or chi < 1:
+        raise ValueError("n and chi must be positive")
+    out = []
     for support, theta in gates:
         support = tuple(support)
         if not support or len(set(support)) != len(support):
-            raise ValueError("each gate needs a nonempty support with unique qubits")
+            raise ValueError("support must be nonempty and unique")
         if any(not isinstance(q, int) or q < 0 or q >= n for q in support):
-            raise ValueError("gate support contains an out-of-range qubit")
-        checked.append((tuple(sorted(support)), float(theta)))
-    return checked
-
+            raise ValueError("support index out of range")
+        out.append((support, float(theta)))
+    return out
 
 def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
-    """Exact complex128 statevector using a Walsh-Hadamard transform."""
-    checked = _validate(n, gates, 1)
+    gates = _validate(n, gates, 1)
     size = 1 << n
     basis = np.arange(size, dtype=np.uint64)
     phase = np.zeros(size, dtype=np.float64)
-    for support, theta in checked:
-        # Qubit 0 is the most-significant bit in serialized basis indices.
+    for support, theta in gates:
         mask = sum(1 << (n - 1 - q) for q in support)
         phase += theta * ((basis & mask) == mask)
-    amplitudes = np.exp(1j * phase).astype(np.complex128)
+    y = np.exp(1j * phase).astype(np.complex128)
     width = 1
     while width < size:
-        view = amplitudes.reshape(-1, 2 * width)
-        left = view[:, :width].copy()
-        right = view[:, width:].copy()
-        view[:, :width] = left + right
-        view[:, width:] = left - right
-        amplitudes = view.reshape(-1)
+        view = y.reshape(-1, 2 * width)
+        a, b = view[:, :width].copy(), view[:, width:].copy()
+        view[:, :width], view[:, width:] = a + b, a - b
+        y = view.reshape(-1)
         width *= 2
-    return amplitudes / size
+    return y / size
 
+def _split_pair(block: np.ndarray, chi: int):
+    dl, _, _, dr = block.shape
+    matrix = block.reshape(dl * 2, 2 * dr)
+    u, s, vh = np.linalg.svd(matrix, full_matrices=False)
+    rank = min(chi, len(s))
+    loss = float(np.sum(s[rank:] ** 2))
+    left = u[:, :rank].reshape(dl, 2, rank)
+    right = (s[:rank, None] * vh[:rank]).reshape(rank, 2, dr)
+    return left, right, loss
 
-def _split_block(block: np.ndarray, sites: int, chi: int) -> list[np.ndarray]:
-    """Refactor a contracted MPS block with left-to-right truncated SVD."""
-    left_dim, right_dim = block.shape[0], block.shape[-1]
-    remainder = block.reshape(left_dim * 2, -1)
-    tensors: list[np.ndarray] = []
-    current_left = left_dim
-    for index in range(sites - 1):
-        u, singular, vh = np.linalg.svd(remainder, full_matrices=False)
-        rank = min(chi, singular.size)
-        tensors.append(u[:, :rank].reshape(current_left, 2, rank))
-        remainder = singular[:rank, None] * vh[:rank, :]
-        current_left = rank
-        if index < sites - 2:
-            remainder = remainder.reshape(current_left * 2, -1)
-    tensors.append(remainder.reshape(current_left, 2, right_dim))
-    return tensors
+def _swap(tensors, order, site, chi):
+    block = np.tensordot(tensors[site], tensors[site + 1], axes=([-1], [0]))
+    block = block.transpose(0, 2, 1, 3)
+    left, right, loss = _split_pair(block, chi)
+    tensors[site], tensors[site + 1] = left, right
+    order[site], order[site + 1] = order[site + 1], order[site]
+    return loss
 
+def _route(tensors, order, support, chi):
+    selected = sorted(support, key=order.index)
+    start = min(order.index(q) for q in selected)
+    swaps, loss = 0, 0.0
+    for offset, logical in enumerate(selected):
+        target = start + offset
+        current = order.index(logical)
+        while current > target:
+            loss += _swap(tensors, order, current - 1, chi)
+            swaps += 1
+            current -= 1
+    return start, swaps, loss
 
-def _apply_diagonal_gate(
-    tensors: list[np.ndarray], support: Sequence[int], theta: float, chi: int
-) -> None:
-    lo, hi = min(support), max(support)
-    block = tensors[lo]
-    for site in range(lo + 1, hi + 1):
+def _apply_local(tensors, start, width, theta, chi):
+    block = tensors[start]
+    for site in range(start + 1, start + width):
         block = np.tensordot(block, tensors[site], axes=([-1], [0]))
+    dl, dr = block.shape[0], block.shape[-1]
+    shaped = block.reshape((dl,) + (2,) * width + (dr,))
+    phase = np.ones((2,) * width, dtype=np.complex128)
+    phase[(1,) * width] = np.exp(1j * theta)
+    shaped *= phase.reshape((1,) + (2,) * width + (1,))
+    remainder = shaped.reshape(dl * 2, -1)
+    left_dim, replacement, loss = dl, [], 0.0
+    for index in range(width - 1):
+        u, s, vh = np.linalg.svd(remainder, full_matrices=False)
+        rank = min(chi, len(s))
+        loss += float(np.sum(s[rank:] ** 2))
+        replacement.append(u[:, :rank].reshape(left_dim, 2, rank))
+        remainder = s[:rank, None] * vh[:rank]
+        left_dim = rank
+        if index < width - 2:
+            remainder = remainder.reshape(left_dim * 2, -1)
+    replacement.append(remainder.reshape(left_dim, 2, dr))
+    tensors[start:start + width] = replacement
+    return loss
 
-    span = hi - lo + 1
-    block = block.reshape((block.shape[0],) + (2,) * span + (block.shape[-1],))
-    phase = np.ones((2,) * span, dtype=np.complex128)
-    selected = [slice(None)] * span
-    for qubit in support:
-        selected[qubit - lo] = 1
-    phase[tuple(selected)] = np.exp(1j * theta)
-    block *= phase.reshape((1,) + (2,) * span + (1,))
-    tensors[lo : hi + 1] = _split_block(block, span, chi)
-
-
-def mps_statevector(
-    n: int,
-    gates: Iterable[Gate],
-    chi: int,
-    logical_order: Sequence[int] | None = None,
-) -> np.ndarray:
-    """Apply diagonal gates gate-by-gate, truncating each refactorization to chi.
-
-    logical_order[site] gives the logical qubit placed at that MPS site.
-    The returned vector always uses logical qubit 0 as the most-significant bit.
-    """
-    checked = _validate(n, gates, chi)
+def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
+                    logical_order: Sequence[int] | None = None,
+                    return_metrics: bool = False):
+    gates = _validate(n, gates, chi)
     order = list(range(n)) if logical_order is None else list(logical_order)
     if len(order) != n or sorted(order) != list(range(n)):
         raise ValueError("logical_order must be a permutation of range(n)")
-    logical_to_site = {logical: site for site, logical in enumerate(order)}
-    tensors = [
-        np.ones((1, 2, 1), dtype=np.complex128) / np.sqrt(2.0)
-        for _ in range(n)
-    ]
-
-    for support, theta in checked:
-        sites = [logical_to_site[q] for q in support]
-        _apply_diagonal_gate(tensors, sites, theta, chi)
-
-    # Complete H^n diag(exp(i f)) H^n: the MPS was initialized in |+>^n,
-    # so apply the final Hadamards after all diagonal phase gates.
-    hadamard = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / np.sqrt(2.0)
-    tensors = [np.einsum("ab,lbr->lar", hadamard, tensor) for tensor in tensors]
-
+    tensors = [np.ones((1, 2, 1), dtype=np.complex128) / np.sqrt(2.0) for _ in range(n)]
+    swaps, discarded, max_bond = 0, 0.0, 1
+    for support, theta in gates:
+        start, count, loss = _route(tensors, order, support, chi)
+        swaps += count
+        discarded += loss
+        discarded += _apply_local(tensors, start, len(support), theta, chi)
+        max_bond = max(max_bond, max((t.shape[2] for t in tensors[:-1]), default=1))
+    h = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / np.sqrt(2.0)
+    tensors = [np.einsum("ab,lbr->lar", h, t) for t in tensors]
     state = tensors[0]
     for tensor in tensors[1:]:
         state = np.tensordot(state, tensor, axes=([-1], [0]))
     state = state.reshape((2,) * n)
-    state = np.transpose(state, axes=[logical_to_site[q] for q in range(n)])
+    state = np.transpose(state, axes=[order.index(q) for q in range(n)])
     vector = state.reshape(-1)
     norm = np.linalg.norm(vector)
     if not np.isfinite(norm) or norm == 0:
-        raise FloatingPointError("MPS contraction produced an invalid norm")
-    return vector / norm
+        raise FloatingPointError("invalid MPS norm")
+    vector = vector / norm
+    metrics = {"max_bond": int(max_bond), "swap_count": int(swaps),
+               "discarded_weight_sum": float(discarded),
+               "norm_before_normalization": float(norm)}
+    return (vector, metrics) if return_metrics else vector
 
-
-def compare_to_exact(
-    n: int,
-    gates: Iterable[Gate],
-    chi: int,
-    logical_order: Sequence[int] | None = None,
-) -> dict[str, float]:
-    """Return exact-vs-MPS diagnostics; does not claim a hardness result."""
+def compare_to_exact(n: int, gates: Iterable[Gate], chi: int,
+                     logical_order: Sequence[int] | None = None):
     gates = list(gates)
     exact = exact_statevector(n, gates)
-    approximate = mps_statevector(n, gates, chi, logical_order)
-    return {
-        "state_fidelity": float(abs(np.vdot(exact, approximate)) ** 2),
-        "max_abs_amplitude_error": float(np.max(np.abs(exact - approximate))),
-        "exact_norm": float(np.linalg.norm(exact)),
-        "mps_norm": float(np.linalg.norm(approximate)),
-    }
+    approx = mps_statevector(n, gates, chi, logical_order)
+    return {"state_fidelity": float(abs(np.vdot(exact, approx)) ** 2),
+            "max_abs_amplitude_error": float(np.max(np.abs(exact - approx))),
+            "exact_norm": float(np.linalg.norm(exact)),
+            "mps_norm": float(np.linalg.norm(approx))}
