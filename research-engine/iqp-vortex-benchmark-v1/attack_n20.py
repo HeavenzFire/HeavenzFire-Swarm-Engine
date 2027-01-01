@@ -364,9 +364,10 @@ def main():
     receipt_reason = (
         "A deterministic integrity or numerical invariant failed."
         if failures else
-        "Uniform and MPS attacker arms ran, but there is no Build-1 sampler output for "
-        "a sampler-versus-attacker comparison; MPS is exact-reference-derived, and "
-        "hardware equivalence is not established."
+        "Uniform and direct circuit-to-MPS attacker arms ran, but Build 1 contains no "
+        "sampler output for a sampler-versus-attacker comparison; hardware equivalence "
+        "is not established. MPS convergence-threshold status remains ABSTAIN because "
+        "the frozen SPEC does not predeclare a numerical convergence tolerance."
     )
     for index, row in enumerate(mps_rows):
         row["delta_fidelity_from_previous_chi"] = (
