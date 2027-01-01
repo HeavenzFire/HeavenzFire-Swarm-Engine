@@ -42,7 +42,7 @@ class ExactEstimatorTests(unittest.TestCase):
 
 class SampleEstimatorTests(unittest.TestCase):
     def test_sample_estimator_is_deterministic_for_seed(self):
-        values = [0.5 / 8] * 1000
+        values = [1.0 / 8] * 1000
         a = estimators.sampled_anticoncentration(3, values, seed=17)
         b = estimators.sampled_anticoncentration(3, values, seed=17)
         self.assertEqual(a.to_dict(), b.to_dict())
