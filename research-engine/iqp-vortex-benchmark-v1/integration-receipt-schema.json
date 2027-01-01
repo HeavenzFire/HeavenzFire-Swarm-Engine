@@ -107,7 +107,7 @@
       }
     },
     "resource_ledger": {
-      "$ref": "#/$defs/subreceipt"
+      "$ref": "#/$defs/resourceLedger"
     },
     "build2_mps_audit": {
       "type": "object",
@@ -276,6 +276,23 @@
         },
         "predicate_proven": {
           "type": "boolean"
+        }
+      }
+    },
+    "resourceLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       }
     }
