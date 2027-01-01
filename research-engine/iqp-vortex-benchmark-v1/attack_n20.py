@@ -262,6 +262,54 @@ def main():
 
     elapsed = time.monotonic() - start
     peak_rss = rss_bytes()
+    all_sample_sets = [arms["uniform"]["samples"]] + [row["samples"] for row in mps_rows]
+    sample_integrity_ok = all(
+        len(samples) == SAMPLES and all(
+            isinstance(item, str) and len(item) == N and set(item) <= {"0", "1"}
+            for item in samples
+        ) for samples in all_sample_sets
+    )
+    numerical_ok = (
+        np.isfinite(ideal).all()
+        and abs(float(ideal.sum(dtype=np.float64)) - 1.0) <= 2e-10
+        and all(np.isfinite(row["state_fidelity_to_exact_reference"])
+                and 0.0 <= row["state_fidelity_to_exact_reference"] <= 1.0 + 1e-9
+                and np.isfinite(row["full_distribution_tvd_to_exact_reference"])
+                and 0.0 <= row["full_distribution_tvd_to_exact_reference"] <= 1.0 + 1e-9
+                and all(value >= 0.0 and np.isfinite(value)
+                        for value in row["discarded_squared_singular_weight_per_bond"])
+                for row in mps_rows)
+    )
+    resource_ok = (
+        ideal_seconds <= WALL_CAP_SECONDS
+        and uniform_seconds <= WALL_CAP_SECONDS
+        and all(row["wall_seconds"] <= WALL_CAP_SECONDS for row in mps_rows)
+        and peak_rss <= MEMORY_CAP_BYTES
+    )
+    failures = []
+    if not sample_integrity_ok:
+        failures.append("sample_count_or_bitstring_integrity_failure")
+    if not numerical_ok:
+        failures.append("probability_or_mps_numerical_integrity_failure")
+    receipt_verdict = "FAIL" if failures else "ABSTAIN"
+    receipt_reason = (
+        "A deterministic integrity or numerical invariant failed."
+        if failures else
+        "Uniform and MPS attacker arms ran, but there is no Build-1 sampler output for "
+        "a sampler-versus-attacker comparison; MPS is exact-reference-derived, and "
+        "hardware equivalence is not established."
+    )
+    for index, row in enumerate(mps_rows):
+        row["delta_fidelity_from_previous_chi"] = (
+            None if index == 0 else
+            row["state_fidelity_to_exact_reference"] -
+            mps_rows[index - 1]["state_fidelity_to_exact_reference"]
+        )
+        row["delta_tvd_from_previous_chi"] = (
+            None if index == 0 else
+            row["full_distribution_tvd_to_exact_reference"] -
+            mps_rows[index - 1]["full_distribution_tvd_to_exact_reference"]
+        )
     receipt = {
         "schema": "heavenzfire.iqp-vortex-n20-attack-receipt/1",
         "experiment_family": "iqp_quadratic",
@@ -306,12 +354,20 @@ def main():
             "energy_joules": None,
             "energy_reason": "no validated physical meter/counter available in this runner",
         },
-        "verdict": "ABSTAIN",
-        "verdict_reason": (
-            "Attacker arms and exact n=20 scoring are diagnostic only: no independent "
-            "sampler output exists in Build 1, no hardware-equivalence evidence exists, "
-            "and this MPS arm is derived from the exact reference statevector."
-        ),
+        "gates": {
+            "sample_count_and_bitstring_integrity": "PASS" if sample_integrity_ok else "FAIL",
+            "exact_probability_normalization": "PASS" if abs(float(ideal.sum()) - 1.0) <= 2e-10 else "FAIL",
+            "mps_finite_values_and_bounds": "PASS" if numerical_ok else "FAIL",
+            "per_arm_wall_cap": "PASS" if all(t <= WALL_CAP_SECONDS for t in [ideal_seconds, uniform_seconds] + [r["wall_seconds"] for r in mps_rows]) else "ABSTAIN",
+            "process_memory_cap": "PASS" if peak_rss <= MEMORY_CAP_BYTES else "ABSTAIN",
+            "sampler_comparison": "ABSTAIN_NOT_IMPLEMENTED_IN_BUILD1",
+            "hardware_equivalence": "ABSTAIN_NOT_ESTABLISHED",
+            "mps_independent_classical_implementation": "ABSTAIN_EXACT_REFERENCE_DERIVED",
+            "mps_chi_convergence_threshold": "ABSTAIN_NO_NUMERICAL_THRESHOLD_IN_FROZEN_SPEC",
+        },
+        "integrity_failures": failures,
+        "verdict": receipt_verdict,
+        "verdict_reason": receipt_reason,
         "tests": "NOT_ATTESTED_BY_THIS_PROGRAM",
     }
     output = Path(args.out)
@@ -328,8 +384,10 @@ def main():
         "receipt": str(output),
     }, sort_keys=True))
     arm_times = [uniform_seconds] + [row["wall_seconds"] for row in mps_rows]
-    if any(value > WALL_CAP_SECONDS for value in arm_times) or ideal_seconds > WALL_CAP_SECONDS or peak_rss > MEMORY_CAP_BYTES:
-        raise SystemExit("resource cap exceeded; receipt retained as ABSTAIN")
+    if not resource_ok:
+        raise SystemExit("resource cap exceeded; receipt retained with ABSTAIN resource gates")
+    if failures:
+        raise SystemExit("integrity gate failed; receipt retained with FAIL verdict")
 
 
 if __name__ == "__main__":
