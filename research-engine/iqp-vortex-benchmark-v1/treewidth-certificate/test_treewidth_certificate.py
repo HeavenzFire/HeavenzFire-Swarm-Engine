@@ -17,7 +17,7 @@ def grid_graph(n):
 
 
 class GridMinorCertificateTests(unittest.TestCase):
-    def test_exact_grid_model_passes(self):
+    def test_valid_small_grid_minor_abstains_below_threshold(self):
         vertices, adj = grid_graph(3)
         cert = {"schema": SCHEMA, "side": 3,
                 "branch_sets": [[i] for i in range(9)]}
@@ -26,6 +26,16 @@ class GridMinorCertificateTests(unittest.TestCase):
         self.assertTrue(result["proof_valid"])
         self.assertEqual(result["lower_bound"], 3)
         self.assertEqual(result["required_lower_bound"], 25)
+
+
+    def test_25x25_grid_certificate_passes(self):
+        vertices, adj = grid_graph(25)
+        cert = {"schema": SCHEMA, "side": 25,
+                "branch_sets": [[i] for i in range(625)]}
+        result = verify_grid_minor(vertices, adj, cert)
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertTrue(result["proof_valid"])
+        self.assertEqual(result["lower_bound"], 25)
 
     def test_missing_grid_edge_abstains(self):
         vertices, adj = grid_graph(3)
