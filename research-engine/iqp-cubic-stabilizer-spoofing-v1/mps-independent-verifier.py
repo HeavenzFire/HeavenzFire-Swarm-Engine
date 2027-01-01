@@ -21,7 +21,7 @@ def gate_count(c):
         i,j,k=t["vertices"]
         if t["phase_k"]:total+=2*((2*(k-i-1)+1)+(2*(k-j-1)+1))
     return total
-def preflight(gates,chi):return int(gates*(4/3)*(2*chi)**3),int(256*chi*chi)
+def preflight(gates,chi):return int(gates*20*(2*chi)**3),int(256*chi*chi)
 
 def verify(receipt,bundle,sample_dir):
     if receipt.get("schema")!="heavenzfire.iqp-cubic-mps-sweep/1":raise ValueError("MPS schema mismatch")
@@ -46,7 +46,7 @@ def verify(receipt,bundle,sample_dir):
         for a in attempts:
             chi=a["chi"];flops,mem=preflight(gates,chi)
             if a.get("status")=="ABSTAIN":
-                if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem:
+                if a.get("estimated_svd_flops")!=str(flops) or a.get("estimated_workspace_bytes")!=str(mem):
                     raise ValueError("MPS preflight estimate mismatch")
                 reason=a.get("reason")
                 if reason=="deterministic preflight exceeds declared compute/memory budget":
@@ -56,7 +56,7 @@ def verify(receipt,bundle,sample_dir):
                         raise ValueError("MPS total-budget abstention is not justified")
                 elif reason=="sweep-wide wall budget exhausted":
                     if a.get("estimated_svd_flops")!=flops:raise ValueError("MPS wall-budget estimate mismatch")
-                elif reason in ("numerical execution failed: RuntimeError","numerical execution failed: FloatingPointError","numerical execution failed: ValueError"):
+                elif reason in ("numerical execution failed: RuntimeError","numerical execution failed: FloatingPointError","numerical execution failed: ValueError","numerical execution failed: LinAlgError"):
                     if flops>FLOP_CAP or mem>MEMORY_CAP//4:raise ValueError("numerical failure recorded for ineligible attempt")
                 else:raise ValueError("MPS abstention reason mismatch")
                 abstained+=1;continue
@@ -90,6 +90,9 @@ def verify(receipt,bundle,sample_dir):
             row_executed+=1;executed+=1
         if row_executed<1:raise ValueError(f"requested MPS size n={n} has no executed chi attempt")
         if row.get("status")!="PASS":raise ValueError("MPS row status contradicts attempt ledger")
+    elapsed=receipt.get("sweep_wall_seconds_elapsed")
+    if not isinstance(elapsed,(int,float)) or isinstance(elapsed,bool) or not math.isfinite(elapsed) or not 0<=elapsed<=SWEEP_WALL_CAP:
+        raise ValueError("MPS aggregate wall time outside sweep cap")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("MPS receipt promoted benchmark verdict")
     if receipt.get("xeb_tvd",{}).get("status")!="UNAVAILABLE":raise ValueError("XEB/TVD promoted without exact probabilities")
     if receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}):
