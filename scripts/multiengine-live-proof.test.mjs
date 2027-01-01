@@ -11,7 +11,8 @@ import {
   verifyReceipt,
   REVIEW_FORMAT,
   historicalReviewerWeights,
-  buildNextRunPlan
+  buildNextRunPlan,
+  aggregateTaskConsensus
 } from './multiengine-live-proof.mjs';
 
 test('extractJson accepts a JSON object embedded in surrounding text', () => {
@@ -113,4 +114,21 @@ test('next-run plan prioritizes measured failures instead of claiming success', 
   assert.ok(plan.actions.some(action => action.model === 'llama' && action.priority === 'high'));
   assert.ok(plan.actions.some(action => action.model === 'gemma'));
   assert.ok(plan.actions.some(action => action.action.includes('advisory')));
+});
+
+
+test('weighted task consensus uses historical reviewer reliability and is checked against objective scoring', () => {
+  const result = aggregateTaskConsensus([
+    { valid: true, reviewer: 'm3', candidateA: 'm1', candidateB: 'm2', parsed: { winner: 'A' } },
+    { valid: true, reviewer: 'm2', candidateA: 'm1', candidateB: 'm3', parsed: { winner: 'A' } },
+    { valid: true, reviewer: 'm1', candidateA: 'm2', candidateB: 'm3', parsed: { winner: 'B' } }
+  ], {
+    m1: { exact: true, fieldMatches: 2 },
+    m2: { exact: false, fieldMatches: 1 },
+    m3: { exact: false, fieldMatches: 0 }
+  }, ['m1', 'm2', 'm3'], { m1: 1, m2: 0.5, m3: 0.25 });
+  assert.deepEqual(result.consensusWinners, ['m1']);
+  assert.deepEqual(result.objectiveWinners, ['m1']);
+  assert.equal(result.matchesObjective, true);
+  assert.equal(result.weightedScores.m1, 1.25);
 });
