@@ -20,7 +20,7 @@
     "mps_chi": 4096
   },
   "anticoncentration_definition": "A2 = 2^n * sum_x p(x)^2",
-  "sample_estimator": "For IID retained samples, A2_hat = 2^n * 2*C(K,2)/(N*(N-1)), where K counts unordered equal-output pairs and N is retained sample count; IID provenance must be independently established.",
+  "sample_estimator": "For IID retained samples, A2_hat = 2^n * 2*K/(N*(N-1)), where K is the number of unordered equal-output pairs and N is retained sample count; IID provenance must be independently established.",
   "a_1_10_definition": null,
   "a_1_10_status": "BLOCKED_DEFINITION_REQUIRED",
   "delta_semantics": "BLOCKED_DEFINITION_REQUIRED",
