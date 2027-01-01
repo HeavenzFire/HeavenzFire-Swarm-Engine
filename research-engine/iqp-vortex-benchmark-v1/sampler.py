@@ -5,9 +5,18 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
+import platform
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
+
+try:
+    import resource
+except ImportError:
+    resource = None
 
 ROOT = Path(__file__).resolve().parent
 N_EXACT = 20
@@ -28,6 +37,50 @@ circuit = _load("iqp_sampler_circuit_evaluator", "iqp-circuit.py")
 
 def sha256(raw):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def _host_memory_bytes():
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def _cpu_model():
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.lower().startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or None
+
+
+def _resource_snapshot(started):
+    usage = resource.getrusage(resource.RUSAGE_SELF) if resource else None
+    peak = None
+    cpu = None
+    if usage is not None:
+        peak = int(usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024))
+        cpu = float(usage.ru_utime + usage.ru_stime)
+    return {
+        "wall_seconds_hex": float(time.perf_counter() - started).hex(),
+        "cpu_seconds_hex": cpu.hex() if cpu is not None else None,
+        "peak_host_ram_bytes": peak,
+        "host_memory_bytes": _host_memory_bytes(),
+        "cpu_model": _cpu_model(),
+        "cpu_threads": os.cpu_count(),
+        "accelerator_count": 0,
+        "runner_os": os.environ.get("RUNNER_OS", platform.system()),
+        "runner_arch": os.environ.get("RUNNER_ARCH", platform.machine()),
+        "python_version": platform.python_version(),
+        "numpy_version": np.__version__,
+        "energy_joules": None,
+        "energy_unavailable_reason": "No validated physical energy meter is exposed by this GitHub Actions runner."
+    }
 
 
 def draw_samples(probabilities, seed, sample_count, n):
@@ -55,9 +108,11 @@ def sample_exact(contract, seed, sample_count):
     if not isinstance(contract, dict) or contract.get("n") != N_EXACT:
         raise ValueError("exact sampler is resource-capped to n=20")
     verifier.verify_contract(contract)
+    started = time.perf_counter()
     probabilities = circuit.exact_probabilities(contract)
     normalization = float(np.sum(probabilities, dtype=np.float64))
     samples = draw_samples(probabilities, seed, sample_count, N_EXACT)
+    resource_snapshot = _resource_snapshot(started)
     probability_bytes = np.asarray(probabilities, dtype="<f8").tobytes(order="C")
     sample_bytes = ("\n".join(samples) + "\n").encode("ascii")
     unsigned = {
@@ -78,7 +133,15 @@ def sample_exact(contract, seed, sample_count):
         "sample_count": sample_count,
         "sample_encoding": "ASCII binary strings, exactly n bits, one per line",
         "samples_sha256": sha256(sample_bytes),
-        "samples": samples
+        "samples": samples,
+        "resource_ledger": {
+            **resource_snapshot,
+            "requested_samples": sample_count,
+            "emitted_samples": sample_count,
+            "retained_samples": sample_count,
+            "rejected_samples": 0,
+            "attempts": 1
+        }
     }
     canonical = verifier.canonical(unsigned)
     return {**unsigned, "receipt_sha256": sha256(canonical),
