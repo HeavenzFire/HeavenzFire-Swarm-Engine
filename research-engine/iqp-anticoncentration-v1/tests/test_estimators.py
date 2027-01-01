@@ -133,7 +133,7 @@ class DefinitionAndReceiptTests(unittest.TestCase):
             "mps_chi4096": {"measured": True, "chi": 4096, "receipt_sha256": "b" * 64}
         })
         self.assertEqual(result["verdict"], "ABSTAIN")
-        self.assertTrue(any("independent verifier" in x for x in result["blockers"]))
+        self.assertTrue(any("verifier identity" in x.lower() for x in result["blockers"]))
 
     def test_anticoncentration_target_has_no_invented_tolerance(self):
         result = estimators.evaluate_receipt({
