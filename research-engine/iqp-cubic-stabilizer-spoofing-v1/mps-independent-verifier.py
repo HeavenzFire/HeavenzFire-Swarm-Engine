@@ -46,8 +46,6 @@ def verify(receipt,bundle,sample_dir):
         for a in attempts:
             chi=a["chi"];flops,mem=preflight(gates,chi)
             if a.get("status")=="ABSTAIN":
-                if a.get("reason")!="deterministic preflight exceeds declared compute/memory budget":
-                    raise ValueError("MPS abstention reason mismatch")
                 if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem:
                     raise ValueError("MPS preflight estimate mismatch")
                 reason=a.get("reason")
@@ -59,6 +57,8 @@ def verify(receipt,bundle,sample_dir):
                 else:raise ValueError("MPS abstention reason mismatch")
                 abstained+=1;continue
             if a.get("status")!="EXECUTED":raise ValueError("unknown MPS attempt status")
+            if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem:
+                raise ValueError("MPS execution preflight estimate mismatch")
             if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops>TOTAL_FLOP_CAP:
                 raise ValueError("MPS execution exceeded deterministic preflight")
             total_flops_used+=flops
