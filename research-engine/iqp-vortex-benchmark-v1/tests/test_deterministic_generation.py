@@ -60,6 +60,12 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
         changed["circuit_sha256"] = gen.sha256(gen.jcs_bytes(changed))
         self.assertNotEqual(original["circuit_sha256"], changed["circuit_sha256"])
 
+    def test_verifier_rejects_mutation_with_stale_hash(self):
+        changed = gen.build_contract(12)
+        changed["vertex_labels"][0] = 8
+        with self.assertRaises(ValueError):
+            ver.verify_contract(changed)
+
     def test_build2_cubic_fields_rejected(self):
         obj = gen.build_contract(8)
         obj["cubic_terms"] = []
