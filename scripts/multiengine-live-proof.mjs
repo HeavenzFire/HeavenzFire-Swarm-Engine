@@ -17,6 +17,18 @@ export const TASKS = [
   { id: 'extraction-001', prompt: 'Extract the transaction: "Mira paid $18 for 3 notebooks on 2026-04-12." Return JSON only with keys buyer, item, quantity, total_usd, date.', expected: { buyer: 'Mira', item: 'notebooks', quantity: 3, total_usd: 18, date: '2026-04-12' } }
 ];
 
+export const REVIEW_FORMAT = {
+  type: 'object',
+  properties: {
+    A_score: { type: 'integer', minimum: 0, maximum: 5 },
+    B_score: { type: 'integer', minimum: 0, maximum: 5 },
+    winner: { type: 'string', enum: ['A', 'B', 'tie'] },
+    reason: { type: 'string', minLength: 1 }
+  },
+  required: ['A_score', 'B_score', 'winner', 'reason'],
+  additionalProperties: false
+};
+
 export const sha256 = value => crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
 
 export function extractJson(value) {
@@ -45,11 +57,70 @@ export function objectiveScore(parsed, expected) {
 }
 
 export function reviewSchemaValid(value) {
-  return !!value &&
-    Number.isInteger(value.A_score) && value.A_score >= 0 && value.A_score <= 5 &&
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value).sort();
+  if (keys.join(',') !== ['A_score', 'B_score', 'reason', 'winner'].sort().join(',')) return false;
+  return Number.isInteger(value.A_score) && value.A_score >= 0 && value.A_score <= 5 &&
     Number.isInteger(value.B_score) && value.B_score >= 0 && value.B_score <= 5 &&
     ['A', 'B', 'tie'].includes(value.winner) &&
     typeof value.reason === 'string' && value.reason.trim().length > 0;
+}
+
+export function historicalReviewerWeights(previousSummary, models) {
+  const previous = previousSummary?.perReviewer ?? {};
+  return Object.fromEntries(models.map(model => {
+    const accuracy = previous[model.id]?.decisionAccuracy;
+    const weight = Number.isFinite(accuracy)
+      ? Math.max(0.25, Math.min(1, 0.25 + 0.75 * accuracy))
+      : 1;
+    return [model.id, Number(weight.toFixed(4))];
+  }));
+}
+
+export function buildNextRunPlan({ runId, perModel, perReviewer, validPeerReviews, peerReviewTotal, weightedPeerReviewDecisionAccuracy }) {
+  const actions = [];
+  if (validPeerReviews < peerReviewTotal) {
+    actions.push({
+      priority: 'high',
+      action: 'retain schema-constrained review generation and investigate invalid reviewer outputs',
+      evidence: `${peerReviewTotal - validPeerReviews} of ${peerReviewTotal} reviews failed the strict schema`
+    });
+  }
+  for (const [model, stats] of Object.entries(perReviewer)) {
+    if (stats.decisionAccuracy < 0.7 || stats.schemaRate < 1) {
+      actions.push({
+        priority: stats.decisionAccuracy < 0.5 ? 'high' : 'medium',
+        action: 'run targeted reviewer-calibration tasks before increasing this reviewer vote weight',
+        model,
+        evidence: `decision accuracy=${stats.decisionAccuracy}; schema rate=${stats.schemaRate}`
+      });
+    }
+  }
+  for (const [model, stats] of Object.entries(perModel)) {
+    if (stats.exactTasks < stats.tasks) {
+      actions.push({
+        priority: 'medium',
+        action: 'add focused primary-answer regression cases for this model',
+        model,
+        evidence: `${stats.exactTasks}/${stats.tasks} exact tasks`
+      });
+    }
+  }
+  if (weightedPeerReviewDecisionAccuracy < 0.7) {
+    actions.push({
+      priority: 'high',
+      action: 'keep model peer votes advisory; objective deterministic scoring remains authoritative',
+      evidence: `weighted peer-review accuracy=${weightedPeerReviewDecisionAccuracy}`
+    });
+  }
+  if (!actions.length) {
+    actions.push({
+      priority: 'next',
+      action: 'increase task diversity and repeat the same baseline suite for regression comparison',
+      evidence: 'all current quality gates met'
+    });
+  }
+  return { schema: 'heavenzfire.multiengine.next-run-plan.v1', basedOnRun: runId, actions };
 }
 
 export function objectiveReviewOutcome(candidateAScore, candidateBScore) {
@@ -105,7 +176,7 @@ async function getJson(url, init = {}) {
   try { return JSON.parse(body); } catch { throw new Error('invalid_json_response:' + body.slice(0, 300)); }
 }
 
-async function infer(model, prompt, system, metadata) {
+async function infer(model, prompt, system, metadata, format = 'json') {
   const started = performance.now();
   const result = await getJson('http://127.0.0.1:11434/api/generate', {
     method: 'POST',
@@ -114,7 +185,7 @@ async function infer(model, prompt, system, metadata) {
       model,
       system,
       prompt,
-      format: 'json',
+      format,
       stream: false,
       keep_alive: '5m',
       options: { temperature: 0, seed: 42, num_ctx: 4096, num_predict: 256 }
@@ -140,6 +211,13 @@ async function main() {
     }
     return { ...model, digest: item.digest.toLowerCase(), sizeBytes: item.size ?? null };
   });
+
+  const previousSummaryPath = process.env.PREVIOUS_SUMMARY_PATH;
+  let previousSummary = null;
+  if (previousSummaryPath && fs.existsSync(previousSummaryPath)) {
+    try { previousSummary = JSON.parse(fs.readFileSync(previousSummaryPath, 'utf8')); } catch { previousSummary = null; }
+  }
+  const historicalWeights = historicalReviewerWeights(previousSummary, modelMetadata);
 
   const outputDir = process.env.EVIDENCE_DIR || 'multiengine-evidence';
   fs.mkdirSync(outputDir, { recursive: true });
@@ -198,7 +276,7 @@ async function main() {
       const peers = candidates.filter(candidate => candidate.model !== reviewer.id);
       const prompt = makeReviewPrompt(task.prompt, peers[0].output, peers[1].output);
       const system = 'You are an independent evaluator. Do not infer model identity. Judge only the task and the two anonymous outputs.';
-      const result = await infer(reviewer.id, prompt, system, {});
+      const result = await infer(reviewer.id, prompt, system, {}, REVIEW_FORMAT);
       const parsed = extractJson(result.output);
       const valid = reviewSchemaValid(parsed);
       const candidateAScore = objectiveScore(extractJson(peers[0].output), task.expected);
@@ -257,6 +335,34 @@ async function main() {
       meanLatencyMs: Math.round(rows.reduce((sum, r) => sum + r.latencyMs, 0) / Math.max(1, rows.length))
     }];
   }));
+  const perReviewer = Object.fromEntries(modelMetadata.map(model => {
+    const rows = reviews.filter(review => review.reviewer === model.id);
+    const validRows = rows.filter(review => review.valid);
+    const correctRows = validRows.filter(review => review.decisionCorrect);
+    return [model.id, {
+      reviews: rows.length,
+      schemaValid: validRows.length,
+      schemaRate: Number((validRows.length / Math.max(1, rows.length)).toFixed(4)),
+      decisionsScored: validRows.length,
+      decisionsCorrect: correctRows.length,
+      decisionAccuracy: Number((correctRows.length / Math.max(1, validRows.length)).toFixed(4))
+    }];
+  }));
+  const validReviewRows = reviews.filter(review => review.valid);
+  const weightedDenominator = validReviewRows.reduce((sum, review) => sum + historicalWeights[review.reviewer], 0);
+  const weightedPeerReviewDecisionAccuracy = Number((validReviewRows.reduce(
+    (sum, review) => sum + historicalWeights[review.reviewer] * (review.decisionCorrect ? 1 : 0), 0
+  ) / Math.max(Number.EPSILON, weightedDenominator)).toFixed(4));
+  const runId = 'multiengine-' + (process.env.GITHUB_RUN_ID || Date.now());
+  const nextRunPlan = buildNextRunPlan({
+    runId,
+    perModel,
+    perReviewer,
+    validPeerReviews: validReviewRows.length,
+    peerReviewTotal: peer.length,
+    weightedPeerReviewDecisionAccuracy
+  });
+
   const summary = {
     schema: 'heavenzfire.multiengine.summary.v1',
     runId: 'multiengine-' + (process.env.GITHUB_RUN_ID || Date.now()),
@@ -273,6 +379,11 @@ async function main() {
     peerReviewInferenceCount: peer.length,
     totalRealInferenceCount: receipts.length,
     perModel,
+    perReviewer,
+    previousRun: previousSummary ? { runId: previousSummary.runId ?? null, commit: previousSummary.commit ?? null } : null,
+    historicalReviewerWeights: historicalWeights,
+    weightedPeerReviewDecisionAccuracy,
+    nextRunPlan,
     validPeerReviews: peer.filter(r => r.reviewSchemaValid).length,
     peerReviewTotal: peer.length,
     peerReviewDecisionCorrect: peer.filter(r => r.reviewSchemaValid && r.decisionCorrect).length,
@@ -293,13 +404,22 @@ async function main() {
   fs.writeFileSync(path.join(outputDir, 'receipts.jsonl'), receipts.map(r => JSON.stringify(r)).join('\n') + '\n');
   fs.writeFileSync(path.join(outputDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
   fs.writeFileSync(path.join(outputDir, 'outputs.json'), JSON.stringify({ outputs, reviews }, null, 2) + '\n');
+  fs.writeFileSync(path.join(outputDir, 'learning.json'), JSON.stringify({
+    previousRun: summary.previousRun,
+    historicalReviewerWeights: historicalWeights,
+    perReviewer,
+    weightedPeerReviewDecisionAccuracy,
+    nextRunPlan
+  }, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));
 
   if (receipts.length !== 24 || primary.length !== 12 || peer.length !== 12) {
     throw new Error('unexpected_inference_count:' + receipts.length);
   }
-  if (!summary.allCallsConfirmedReal || summary.validPeerReviews !== summary.peerReviewTotal) {
-    throw new Error('live_inference_or_review_gate_failed');
+  if (!summary.allCallsConfirmedReal ||
+      summary.validPeerReviews !== summary.peerReviewTotal ||
+      summary.weightedPeerReviewDecisionAccuracy < 0.7) {
+    throw new Error('live_inference_or_review_quality_gate_failed');
   }
 }
 
