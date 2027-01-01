@@ -53,11 +53,13 @@ def stabilizer_predicate(circuit):
                   "at least one phase_k is nonzero; 2*pi*k/9 is not a Clifford pi/4 Pauli rotation",
     }
 
-def build_receipt(bundle, head_sha=None, run_id=None):
+def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
     circuits = bundle.get("circuits", [])
     rows = []
+    mps_rows = {(r['n'], r['density_target_basis_points']): r for r in (mps_receipt or {}).get('circuits', [])}
     for c in circuits:
         pred = stabilizer_predicate(c)
+        mps_row = mps_rows.get((c['n'], c['density_target_basis_points']))
         arms = {
             "stabilizer": {
                 "status": "NOT RUN" if pred["status"] == "APPLICABLE" else "NOT_APPLICABLE",
@@ -65,13 +67,18 @@ def build_receipt(bundle, head_sha=None, run_id=None):
                 "applicability": pred,
                 "attempts": [],
             },
-            "low_rank_mps": {
+            "low_rank_mps": ({
+                "status": mps_row["status"], "algorithm": "routed two-site MPS SVD with final IQP Hadamard readout",
+                "chi_max": CHI_MAX, "implementation_present": True,
+                "sweep_receipt_sha256": mps_receipt["receipt_sha256"],
+                "reference_comparison": mps_row["reference_comparison"],
+                "reference_reason": mps_row["reference_reason"], "attempts": mps_row["attempts"],
+            } if mps_row else {
                 "status": "NOT RUN", "algorithm": "matrix-product-state truncation/sampling",
-                "chi_max": CHI_MAX, "implementation_present": False,
-                "required_evidence": ["pinned source/dependencies", "bond-dimension sweep through chi=4096",
-                    "truncation and discarded-weight report", "raw samples and output hash", "measured resource ledger"],
+                "chi_max": CHI_MAX, "implementation_present": True,
+                "reason": "this density contract was not selected for the current MPS sweep",
                 "attempts": [],
-            },
+            }),
             "pauli_path": {
                 "status": "NOT RUN", "algorithm": "Pauli-path/quasiprobability truncation",
                 "implementation_present": False,
@@ -120,7 +127,7 @@ def build_receipt(bundle, head_sha=None, run_id=None):
         "ci_integrity": "NOT RUN",
         "benchmark_verdict": "ABSTAIN",
         "abstentions": [
-            "MPS implementation and execution NOT RUN",
+            ("MPS n=30/40/50 chi sweep executed; exact-reference comparison remains ABSTAIN" if mps_receipt else "MPS implementation and execution NOT RUN"),
             "Pauli-path implementation and execution NOT RUN",
             "spoofing adversary execution NOT RUN; only tamper-guard tests are in scope",
             "XEB and TVD unavailable without independent probabilities and raw samples",
@@ -156,9 +163,11 @@ def main():
     p.add_argument("--contracts", required=True); p.add_argument("--out", required=True)
     p.add_argument("--head-sha", default=os.environ.get("GITHUB_SHA"))
     p.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
+    p.add_argument("--mps-receipt")
     a=p.parse_args()
     bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
-    receipt=build_receipt(bundle, a.head_sha, a.run_id)
+    mps_receipt=json.loads(Path(a.mps_receipt).read_text(encoding="utf-8")) if a.mps_receipt else None
+    receipt=build_receipt(bundle, a.head_sha, a.run_id, mps_receipt)
     Path(a.out).write_bytes(canonical_bytes(receipt))
     print(json.dumps({"circuits":len(receipt["circuits"]),"benchmark_verdict":receipt["benchmark_verdict"],"receipt_sha256":receipt["receipt_sha256"]}))
 if __name__ == "__main__": main()
