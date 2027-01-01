@@ -41,6 +41,17 @@ def mps_verifier_module():
     spec=importlib.util.spec_from_file_location("mps_independent_verifier",path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
+def summarize_mps_attempts(row):
+    fields=("samples","sample_bits","samples_sha256","sample_seed_sha256","max_bond_dimension",
+        "two_site_svd_count","estimated_svd_flops","estimated_workspace_bytes","process_peak_rss_bytes","sample_file")
+    result=[]
+    for attempt in row.get("attempts",[]):
+        item={"chi":attempt["chi"],"status":attempt["status"]}
+        if attempt["status"]=="EXECUTED":item.update({k:attempt[k] for k in fields if k in attempt})
+        else:item.update({k:attempt[k] for k in ("reason","estimated_svd_flops","estimated_workspace_bytes") if k in attempt})
+        result.append(item)
+    return result
+
 def verify_contracts(bundle):
     if bundle.get("schema")!="heavenzfire.iqp-cubic-advantage-candidate/1":raise ValueError("candidate schema mismatch")
     if len(bundle.get("circuits",[]))!=9:raise ValueError("required nine-circuit matrix incomplete")
@@ -110,7 +121,7 @@ def verify_receipt(receipt, bundle, mps_receipt=None):
             if (mps.get("status")!=mps_row.get("status") or type(mps.get("chi_max")) is not int
                     or mps.get("chi_max")!=4096 or mps.get("implementation_present") is not True
                     or mps.get("sweep_receipt_sha256")!=(mps_receipt or {}).get("receipt_sha256")
-                    or mps.get("attempts")!=mps_row.get("attempts")
+                    or mps.get("attempts")!=summarize_mps_attempts(mps_row)
                     or mps.get("reference_comparison")!="ABSTAIN"):
                 raise ValueError("MPS execution receipt binding mismatch")
         elif (mps.get("status")!="NOT RUN" or type(mps.get("chi_max")) is not int
