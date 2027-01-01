@@ -17,6 +17,20 @@ class MPSSweepTests(unittest.TestCase):
             engine.final_hadamards()
             self.assertGreater(engine.fidelity(reference),1-1e-10)
 
+    def test_canonical_bond_update_preserves_exact_state(self):
+        c=self.circuit(7,[{"vertices":[0,3,6],"phase_k":5},{"vertices":[1,4,5],"phase_k":2}])
+        reference=mps.exact_state(c);engine=mps.MPS(7,64)
+        for term in c["cubic_terms"]:engine.cubic(*term["vertices"],term["phase_k"])
+        engine.final_hadamards()
+        self.assertGreater(engine.fidelity(reference),1-1e-10)
+        self.assertTrue(all(__import__("numpy").isfinite(t).all() for t in engine.a))
+
+    def test_preflight_uses_conservative_cubic_svd_bound(self):
+        gates=100
+        flops,_=mps.preflight(30,gates,16)
+        self.assertEqual(flops,gates*20*(2*16)**3)
+        self.assertGreater(flops,gates*(4/3)*(2*16)**3)
+
     def test_nonlocal_gate_routing_matches_exact_reference(self):
         c=self.circuit(8,[{"vertices":[0,3,7],"phase_k":4}])
         reference=mps.exact_state(c);engine=mps.MPS(8,32);engine.cubic(0,3,7,4);engine.final_hadamards()
