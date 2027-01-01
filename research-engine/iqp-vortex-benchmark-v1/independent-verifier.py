@@ -346,7 +346,7 @@ def verify_control_bundle(bundle):
     return rows, discrepancies
 
 
-def execute_required_tests():
+def execute_required_tests():  # retain the failure tail in the receipt and CI log
     command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
     try:
         result = subprocess.run(command, cwd=str(ROOT), capture_output=True, text=True, check=False)
