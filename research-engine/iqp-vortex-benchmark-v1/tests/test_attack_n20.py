@@ -37,6 +37,18 @@ class N20AttackTests(unittest.TestCase):
         self.assertEqual(len(samples), 128)
         self.assertTrue(all(len(x) == 20 and set(x) <= {"0", "1"} for x in samples))
 
+    def test_complex_mps_right_canonical_sampling_preserves_probabilities(self):
+        local = np.array([np.sqrt(0.7), 1j * np.sqrt(0.3)], dtype=np.complex128)
+        state = np.array([1.0 + 0.0j])
+        for _ in range(20):
+            state = np.kron(state, local)
+        cores, _ = attack.tt_svd(state, chi=4)
+        rebuilt = attack.reconstruct_mps(cores)
+        self.assertLess(float(np.max(np.abs(rebuilt - state))), 1e-10)
+        samples = attack.sample_mps(cores, 4000, seed=23)
+        observed = sum(s.count("1") for s in samples) / (len(samples) * 20)
+        self.assertAlmostEqual(observed, 0.3, delta=0.015)
+
     def test_uniform_attacker_is_reproducible(self):
         a = attack.sample_uniform(256, seed=19)
         b = attack.sample_uniform(256, seed=19)
