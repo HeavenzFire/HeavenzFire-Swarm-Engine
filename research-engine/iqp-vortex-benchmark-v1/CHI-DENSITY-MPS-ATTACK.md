@@ -90,3 +90,55 @@ For every frozen instance:
 Resume execution only when the Build 2 producer supplies a pinned reproducible bundle containing exact cubic instances and seeds, the formal chi-density/anticoncentration definitions, raw per-run outputs, MPS configuration and truncation traces, and complete resource metadata. Then implement the independent MPS path on this audit branch and issue a separate Build 2 audit receipt.
 
 Current verdict: **ABSTAIN — exact blocker documented above.**
+
+
+---
+
+## Build 1 n=20 uniform / MPS attacker slice — separate experiment
+
+This is a distinct Build 1 experiment against the frozen **quadratic** n=20 circuit contract. It does not consume or modify Build 2 cubic density inputs, hashes, or receipts.
+
+### Implementation
+
+- `attack_n20.py`: deterministic 10,000-sample uniform independent-bitstring arm; independent exact n=20 probability reference via direct f2 evaluation and Walsh-Hadamard transform; direct circuit-to-MPS arm at chi={64,128,256}; per-gate discarded-weight ledger; state fidelity and full-distribution TVD against the exact reference; XEB point estimate, standard error and 10,000-resample 95% bootstrap interval; resource and integrity gates.
+- The MPS arm starts from product `|+>` tensors, applies one-site Z phases and nonlocal ZZ gates using an adjacent-SWAP network, then the final H layer. It does **not** use the exact statevector as its input. The exact n=20 statevector is used only as the independent reference for fidelity/TVD scoring.
+- `tests/test_attack_n20.py`: seven tests, including an entangled n=4 exact-reference comparison and empirical MPS sampling/TVD check, complex product-state sampling, exact-probability normalization, uniform determinism, and XEB/TVD interfaces.
+- `verify_attack_n20.py`: independently validates the quadratic contract, reconstructs the serialized MPS tensors, reconciles discarded-weight ledgers, and independently recomputes sample hashes, XEB and TVD.
+- `.github/workflows/iqp-vortex-n20-attack.yml`: pinned NumPy 2.2.2, Python 3.12, test/attack/independent-verifier run, artifact upload.
+
+### Verified execution and receipt
+
+Workflow run **53103662073** completed successfully at source HEAD `84dda6c2cf36f4f? ` (the run's actual head is recorded by GitHub as `84dda6c2cf36f4f? `; see run metadata rather than relying on this abbreviated note). The seven-test suite passed 7/7; the uniform and direct MPS chi sweep completed; the independent verifier completed; the artifact uploaded successfully.
+
+Artifact ID: `18386164870`  
+Artifact digest: `sha256:cb42d76511eba111e2739e2eacbd8c1a32b9f1b66e65261220f2283ec850f13e`  
+Artifact contents: `n20-attack-receipt.json` and `n20-independent-receipt.json`.
+
+The exact Build 1 circuit hash in the receipt is `sha256:7745600313b98f84f885a0653486f479f459a1c3283ed65c7f34830c2f84e652`.
+
+### Measured results from the uploaded receipt
+
+| Arm | XEB | 95% bootstrap interval | Sample TVD vs ideal |
+|---|---:|---:|---:|
+| Uniform | -0.011060 | [-0.080880, 0.061892] | 0.990616 |
+| MPS chi=64 | 14.127734 | [13.655118, 14.598768] | 0.884679 |
+| MPS chi=128 | 13.995003 | [13.536946, 14.467119] | 0.885448 |
+| MPS chi=256 | 14.438474 | [13.937754, 14.955735] | 0.885202 |
+
+For all three MPS chi values, the independently reconstructed tensors have maximum bond dimension **16**, total discarded squared singular weight **0**, state fidelity approximately **1**, and full-distribution TVD approximately **2.67e-15** against the exact n=20 reference. The sample TVD values in the table are finite-sample empirical TVD at 10,000 samples; they are not the full-state TVD.
+
+Resource record: total wall time 6.43 seconds; peak process RSS 183,607,296 bytes; four logical CPUs; Python 3.12.16; NumPy 2.2.2; energy unmeasured because no validated meter/counter was available. The 32-GiB memory cap was checked after execution, not enforced by a hard process limit.
+
+### Independent verdict and remaining blocker
+
+The independent receipt reports:
+- contract regeneration: **PASS**;
+- MPS tensor reconstruction and discarded-weight reconciliation: **PASS**;
+- sample hashes, XEB and TVD recomputation: **PASS**;
+- sampler comparison: **ABSTAIN** — the Build 1 package still has no independent sampler output to compare against;
+- hardware equivalence: **ABSTAIN** — no equivalent sampler hardware run is present;
+- numerical chi-convergence threshold: **ABSTAIN** — the frozen SPEC does not predeclare a numeric convergence tolerance.
+
+Overall n=20 comparative verdict: **ABSTAIN**, not PASS. The MPS emulator reproduces the exact reference at chi=64 for this contract, but this is not a sampler-versus-attacker comparison and is not a quantum-advantage claim.
+
+The separate Build 2 cubic-density record above remains **ABSTAIN** for its own missing raw inputs. No Build 2 value was imported into this Build 1 experiment.
