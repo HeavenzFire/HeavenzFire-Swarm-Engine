@@ -28,4 +28,10 @@ class MPSKernelTests(unittest.TestCase):
   self.assertEqual(result["sample_count"],32)
   self.assertEqual(len(result["ordering"]),4)
   self.assertGreaterEqual(result["discarded_weight_sum"],0)
+ def test_all_chi_values_execute_on_synthetic_fixture(self):
+  terms=[{"vertices":[0,1,2],"phase_k":1}]
+  for chi in m.CHI_VALUES:
+   result=m.run_circuit(3,terms,{"1":0.17},chi,8,chi)
+   self.assertEqual(result["chi"],chi)
+   self.assertEqual(result["sample_count"],8)
 if __name__=="__main__": unittest.main()
