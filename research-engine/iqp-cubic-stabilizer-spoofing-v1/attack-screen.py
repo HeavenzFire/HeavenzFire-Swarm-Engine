@@ -152,7 +152,7 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
             "spoofing adversary execution NOT RUN; only tamper-guard tests are in scope",
             "XEB and TVD unavailable without independent probabilities and raw samples",
             "delta and a retain supplied numeric targets but lack defined observables and acceptance intervals",
-            "No measured per-attempt resource evidence or hardware-equivalence proof",
+            "No physical energy meter or hardware-equivalence proof; software runtime/RSS are linked in the MPS receipt when executed",
         ],
     }
     receipt["receipt_sha256"] = digest({k:v for k,v in receipt.items() if k != "receipt_sha256"})
