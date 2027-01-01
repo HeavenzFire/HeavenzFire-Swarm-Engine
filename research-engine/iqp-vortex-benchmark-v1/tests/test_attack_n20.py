@@ -37,7 +37,7 @@ class N20AttackTests(unittest.TestCase):
         self.assertEqual(len(samples), 128)
         self.assertTrue(all(len(x) == 20 and set(x) <= {"0", "1"} for x in samples))
 
-    def test_complex_mps_right_canonical_sampling_preserves_probabilities(self):
+    def test_complex_mps_sampling_preserves_probabilities(self):
         local = np.array([np.sqrt(0.7), 1j * np.sqrt(0.3)], dtype=np.complex128)
         state = np.array([1.0 + 0.0j])
         for _ in range(20):
