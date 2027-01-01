@@ -1,12 +1,13 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from mps_validation import compare_to_exact, exact_statevector, mps_statevector
-from benchmark_mps import make_terms
+from benchmark_mps import make_circuit, make_terms
 
 
 class GateByGateMPSTests(unittest.TestCase):
@@ -50,6 +51,15 @@ class GateByGateMPSTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(state)))
         self.assertAlmostEqual(float(np.linalg.norm(state)), 1.0, places=12)
 
+    def test_scipy_svd_fallback_is_recorded(self):
+        import mps_validation
+        gates = [((0, 3, 7), 0.43), ((1, 5), -0.27)]
+        with patch.object(mps_validation.np.linalg, "svd",
+                          side_effect=np.linalg.LinAlgError("forced test fallback")):
+            _, metrics = mps_statevector(8, gates, chi=8, return_metrics=True)
+        self.assertGreater(metrics["svd_fallback_count"], 0)
+        self.assertEqual(metrics["svd_backend"], "scipy_gesvd_fallback")
+
     def test_invalid_order_is_rejected(self):
         with self.assertRaises(ValueError):
             mps_statevector(3, self.fixture_gates(3), chi=4, logical_order=[0, 0, 2])
@@ -74,6 +84,31 @@ class GateByGateMPSTests(unittest.TestCase):
                     self.assertGreaterEqual(metrics["state_fidelity"], 1.0 - 1e-10)
                     self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
                     self.assertAlmostEqual(metrics["norm_before_normalization"], 1.0, places=10)
+
+    def test_exact_and_mps_use_spin_product_phase(self):
+        gates = [((0, 1), 2 * np.pi / 9)]
+        exact = exact_statevector(2, gates)
+        approx = mps_statevector(2, gates, chi=4)
+        self.assertLessEqual(float(np.max(np.abs(exact - approx))), 1e-10)
+
+    def test_circuit_generator_uses_discrete_spin_phase_contract(self):
+        terms, contract, digest = make_circuit(8, 0.1, "contract-test")
+        self.assertEqual(contract["family"], "iqp_cubic")
+        self.assertEqual(contract["phase_encoding"], "theta=2*pi*phase_k/9; phase_k in {0,...,8}")
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(len([t for t in terms if len(t[0]) == 1]), 8)
+        self.assertTrue(all(
+            np.isclose(theta / (2 * np.pi / 9), round(theta / (2 * np.pi / 9)))
+            for _, theta in terms
+        ))
+
+    def test_circuit_generator_is_repeatable_and_seed_separated(self):
+        a = make_circuit(8, 0.1, "seed-a")
+        b = make_circuit(8, 0.1, "seed-a")
+        c = make_circuit(8, 0.1, "seed-b")
+        self.assertEqual(a[1], b[1])
+        self.assertEqual(a[2], b[2])
+        self.assertNotEqual(a[2], c[2])
 
     def test_benchmark_seed_streams_are_deterministic_and_distinct(self):
         first = make_terms(8, 1 / 3, "replication-a")
