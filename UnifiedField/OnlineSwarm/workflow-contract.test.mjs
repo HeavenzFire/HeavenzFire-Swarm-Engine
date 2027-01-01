@@ -35,9 +35,12 @@ test('legacy Gemini workflow jobs are disabled', () => {
   assert.match(legacy, /execute_shard:\s*\n\s+if: false/);
 });
 
-test('RPD job conditions use valid arithmetic-free comparisons and retain exact shell reservation', () => {
+test('RPD job conditions use arithmetic-free comparisons and guard exact reservation before credentials', () => {
   assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
   assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
   assert.doesNotMatch(workflow, /inputs\.total_rpd\s*[<>]=?\s*inputs\.tasks_per_shard\s*\+/);
   assert.ok(workflow.includes('(( RPD >= TASKS + 2 ))'));
+  const guard = workflow.indexOf('Enforce exact RPD reservation before credential access');
+  const credentials = workflow.indexOf('Check credential presence and bounds');
+  assert.ok(guard >= 0 && credentials > guard, 'exact reservation must be checked before credential access');
 });
