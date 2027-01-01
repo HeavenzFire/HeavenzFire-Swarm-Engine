@@ -61,13 +61,22 @@ class IndependentVerifierOnlyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ver.strict_json_loads(b'\xef\xbb\xbf{"n":1}')
 
-    def test_independent_regeneration_is_deterministic(self):
-        first = ver.regenerate(4)
-        second = ver.regenerate(4)
-        self.assertEqual(ver.canonical(first), ver.canonical(second))
-        self.assertTrue(ver.verify_contract(first))
+    def test_independent_vortex_regeneration_all_sizes(self):
+        for n in ver.SIZES:
+            contract = ver.regenerate(n)
+            self.assertTrue(ver.verify_contract(contract))
 
-    def test_rejects_malformed_bundle_items_without_crashing(self):
+    def test_independent_regeneration_all_27_controls(self):
+        bundle = {
+            "schema": "heavenzfire.iqp-vortex-build1-controls/1",
+            "circuits": [ver.regenerate_control(n, control)
+                         for n in ver.SIZES for control in ver.CONTROLS]
+        }
+        rows, discrepancies = ver.verify_control_bundle(bundle)
+        self.assertEqual(len(rows), 27)
+        self.assertEqual(discrepancies, [])
+
+    def test_malformed_vortex_bundle_item_is_recorded(self):
         bundle = {
             "schema": "heavenzfire.iqp-vortex-build1-bundle/1",
             "circuits": [None] + [ver.regenerate(n) for n in ver.SIZES[1:]]
@@ -75,6 +84,18 @@ class IndependentVerifierOnlyTests(unittest.TestCase):
         rows, discrepancies = ver.verify_bundle(bundle)
         self.assertEqual(len(rows), 8)
         self.assertTrue(any("circuit must be an object" in x["reason"]
+                            for x in discrepancies))
+
+    def test_malformed_control_bundle_item_is_recorded(self):
+        circuits = [None] + [
+            ver.regenerate_control(n, control)
+            for n in ver.SIZES for control in ver.CONTROLS
+        ][1:]
+        bundle = {"schema": "heavenzfire.iqp-vortex-build1-controls/1",
+                  "circuits": circuits}
+        rows, discrepancies = ver.verify_control_bundle(bundle)
+        self.assertEqual(len(rows), 26)
+        self.assertTrue(any("control circuit must be an object" in x["reason"]
                             for x in discrepancies))
 
 
