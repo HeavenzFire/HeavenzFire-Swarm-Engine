@@ -31,10 +31,13 @@ jobs:
             echo "Expected ABSTAIN exit code 3, got $rc" >&2
             exit 1
           fi
+          sha256sum artifacts/tn-attacker-receipt.json > artifacts/tn-attacker-receipt.json.sha256
       - name: Upload receipt
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tensor-network-attacker-receipt
-          path: artifacts/tn-attacker-receipt.json
+          path: |
+            artifacts/tn-attacker-receipt.json
+            artifacts/tn-attacker-receipt.json.sha256
           if-no-files-found: warn
