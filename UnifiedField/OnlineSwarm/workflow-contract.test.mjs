@@ -36,8 +36,8 @@ test('legacy Gemini workflow jobs are disabled', () => {
 });
 
 test('RPD job conditions use valid arithmetic-free comparisons and retain exact shell reservation', () => {
-  assert.match(workflow, /inputs\\.total_rpd > inputs\\.tasks_per_shard/);
-  assert.match(workflow, /inputs\\.total_rpd <= inputs\\.tasks_per_shard/);
-  assert.doesNotMatch(workflow, /inputs\\.total_rpd\\s*[<>]=?\\s*inputs\\.tasks_per_shard\\s*[+<]/);
-  assert.match(workflow, /\\(\\( RPD >= TASKS \\+ 2 \\)\\)/);
+  assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
+  assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
+  assert.doesNotMatch(workflow, /inputs\.total_rpd\s*[<>]=?\s*inputs\.tasks_per_shard\s*\+/);
+  assert.ok(workflow.includes('(( RPD >= TASKS + 2 ))'));
 });
