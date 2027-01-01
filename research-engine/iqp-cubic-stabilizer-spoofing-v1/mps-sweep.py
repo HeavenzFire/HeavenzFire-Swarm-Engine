@@ -134,6 +134,7 @@ class MPS:
             rank=q.shape[1]
             self.a[i]=q.T.reshape(rank,phys,dr)
             self.a[i-1]=np.einsum("asb,bc->asc",self.a[i-1],r.T,optimize=True)
+        self.center=0
     def sample(self,count,seed_material):
         self.right_canonical()
         rng=np.random.default_rng(int.from_bytes(hashlib.sha256(seed_material).digest()[:8],"big"))
