@@ -54,6 +54,34 @@ def canonical(value):
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value):
+    raise ValueError(f"non-JSON numeric constant: {value}")
+
+
+def _reject_json_float(value):
+    raise ValueError(f"floating-point JSON value forbidden: {value}")
+
+
+def strict_json_loads(raw):
+    """Strict UTF-8 JSON parser: no BOM, duplicate keys, floats, or non-finite constants."""
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="strict")
+    if raw.startswith("\ufeff"):
+        raise ValueError("UTF-8 BOM is forbidden")
+    return json.loads(raw, object_pairs_hook=_reject_duplicate_keys,
+                      parse_constant=_reject_json_constant,
+                      parse_float=_reject_json_float)
+
+
 def digest(raw):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
@@ -264,10 +292,14 @@ def verify_bundle(bundle):
     if not isinstance(bundle, dict) or bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
         raise ValueError("unknown bundle schema")
     circuits = bundle.get("circuits")
-    if not isinstance(circuits, list) or [c.get("n") for c in circuits] != SIZES:
-        raise ValueError("bundle must contain all nine frozen sizes in order")
-    rows, discrepancies = [], []
-    for circuit in circuits:
+    if not isinstance(circuits, list) or len(circuits) != len(SIZES):
+        raise ValueError("bundle must contain exactly nine circuit entries")
+    rows, discrepancies, observed_sizes = [], [], []
+    for index, circuit in enumerate(circuits):
+        if not isinstance(circuit, dict):
+            discrepancies.append({"index": index, "n": None, "reason": "circuit must be an object"})
+            continue
+        observed_sizes.append(circuit.get("n"))
         try:
             verify_contract(circuit)
             raw = canonical(circuit)
@@ -277,6 +309,8 @@ def verify_bundle(bundle):
                          "edge_count": len(circuit["edges"]), "byte_identical": True})
         except Exception as exc:
             discrepancies.append({"n": circuit.get("n"), "reason": str(exc)})
+    if observed_sizes != SIZES:
+        discrepancies.append({"n": None, "reason": "bundle sizes/order differ from frozen nine-size sequence"})
     return rows, discrepancies
 
 
@@ -285,10 +319,15 @@ def verify_control_bundle(bundle):
         raise ValueError("unknown controls bundle schema")
     circuits = bundle.get("circuits")
     expected_keys = [(n, control) for n in SIZES for control in CONTROLS]
-    if not isinstance(circuits, list) or [(c.get("n"), c.get("control")) for c in circuits] != expected_keys:
-        raise ValueError("control bundle must contain 27 circuits in frozen size/control order")
-    rows, discrepancies = [], []
-    for circuit in circuits:
+    if not isinstance(circuits, list) or len(circuits) != len(expected_keys):
+        raise ValueError("control bundle must contain exactly 27 circuit entries")
+    rows, discrepancies, observed_keys = [], [], []
+    for index, circuit in enumerate(circuits):
+        if not isinstance(circuit, dict):
+            discrepancies.append({"index": index, "n": None, "control": None,
+                                  "reason": "control circuit must be an object"})
+            continue
+        observed_keys.append((circuit.get("n"), circuit.get("control")))
         try:
             verify_control_contract(circuit)
             raw = canonical(circuit)
@@ -301,6 +340,9 @@ def verify_control_bundle(bundle):
         except Exception as exc:
             discrepancies.append({"n": circuit.get("n"), "control": circuit.get("control"),
                                   "reason": str(exc)})
+    if observed_keys != expected_keys:
+        discrepancies.append({"n": None, "control": None,
+                              "reason": "control sizes/order differ from frozen 27-circuit sequence"})
     return rows, discrepancies
 
 
@@ -328,11 +370,11 @@ def main():
     parser.add_argument("--controls-receipt")
     args = parser.parse_args()
     test_execution = execute_required_tests()
-    bundle = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    bundle = strict_json_loads(Path(args.contract).read_bytes())
     rows, discrepancies = verify_bundle(bundle)
     control_rows, control_discrepancies = [], []
     if args.controls:
-        controls_bundle = json.loads(Path(args.controls).read_text(encoding="utf-8"))
+        controls_bundle = strict_json_loads(Path(args.controls).read_bytes())
         control_rows, control_discrepancies = verify_control_bundle(controls_bundle)
     if args.controls_receipt and not args.controls:
         raise SystemExit("--controls-receipt requires --controls")
