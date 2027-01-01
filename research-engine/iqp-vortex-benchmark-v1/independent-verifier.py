@@ -19,6 +19,9 @@ CONTROLS = ["vortex", "uniform_topology", "structured_graph"]
 VERIFY_VERSION = "hf-iqp-independent-regenerator/1.1.0"
 SAFE_INT = 9007199254740991
 ROOT = Path(__file__).resolve().parent
+MIN_FULL_TESTS = 39
+MIN_GENERATOR_TESTS = 17
+MIN_INDEPENDENT_TESTS = 12
 
 
 def canonical(value):
@@ -377,9 +380,9 @@ def execute_test_suite(pattern, minimum_count):
 
 def execute_required_tests():
     return {
-        "full_suite": execute_test_suite("test_*.py", 35),
-        "generator_contract_suite": execute_test_suite("test_deterministic_generation.py", 15),
-        "independent_verifier_suite": execute_test_suite("test_independent_verifier.py", 8)
+        "full_suite": execute_test_suite("test_*.py", MIN_FULL_TESTS),
+        "generator_contract_suite": execute_test_suite("test_deterministic_generation.py", MIN_GENERATOR_TESTS),
+        "independent_verifier_suite": execute_test_suite("test_independent_verifier.py", MIN_INDEPENDENT_TESTS)
     }
 
 
