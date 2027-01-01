@@ -56,13 +56,13 @@ def verify(receipt,bundle,sample_dir):
                     if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops<=TOTAL_FLOP_CAP:
                         raise ValueError("MPS total-budget abstention is not justified")
                 elif reason=="sweep-wide wall budget exhausted":
-                    if a.get("estimated_svd_flops")!=flops:raise ValueError("MPS wall-budget estimate mismatch")
+                    if a.get("estimated_svd_flops")!=str(flops) or a.get("estimated_workspace_bytes")!=str(mem):raise ValueError("MPS wall-budget estimate mismatch")
                 elif reason in ("numerical execution failed: RuntimeError","numerical execution failed: FloatingPointError","numerical execution failed: ValueError","numerical execution failed: LinAlgError"):
                     if flops>FLOP_CAP or mem>MEMORY_CAP//4:raise ValueError("numerical failure recorded for ineligible attempt")
                 else:raise ValueError("MPS abstention reason mismatch")
                 abstained+=1;continue
             if a.get("status")!="EXECUTED":raise ValueError("unknown MPS attempt status")
-            if a.get("estimated_svd_flops")!=flops or a.get("estimated_workspace_bytes")!=mem:
+            if a.get("estimated_svd_flops")!=str(flops) or a.get("estimated_workspace_bytes")!=str(mem):
                 raise ValueError("MPS execution preflight estimate mismatch")
             if flops>FLOP_CAP or mem>MEMORY_CAP//4 or total_flops_used+flops>TOTAL_FLOP_CAP:
                 raise ValueError("MPS execution exceeded deterministic preflight")
@@ -94,6 +94,8 @@ def verify(receipt,bundle,sample_dir):
     elapsed=receipt.get("sweep_wall_seconds_elapsed")
     if not isinstance(elapsed,(int,float)) or isinstance(elapsed,bool) or not math.isfinite(elapsed) or not 0<=elapsed<=SWEEP_WALL_CAP:
         raise ValueError("MPS aggregate wall time outside sweep cap")
+    if elapsed+1e-6<sum(float(a.get("wall_seconds",0)) for row in rows for a in row.get("attempts",[]) if a.get("status")=="EXECUTED"):
+        raise ValueError("MPS aggregate wall time understates executed attempts")
     if elapsed+1e-6<sum(float(a.get("wall_seconds",0)) for row in rows for a in row.get("attempts",[]) if a.get("status")=="EXECUTED"):
         raise ValueError("MPS aggregate wall time understates executed attempts")
     if receipt.get("benchmark_verdict")!="ABSTAIN":raise ValueError("MPS receipt promoted benchmark verdict")
