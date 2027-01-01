@@ -1,0 +1,34 @@
+name: Noise Device Compiler
+on:
+  push:
+    branches:
+      - feat/noise-device-compiler-20270101
+    paths:
+      - "research-engine/noise-device-compiler.py"
+      - "research-engine/test_noise_device_compiler.py"
+      - "research-engine/noise-device-compiler-ledger.template.json"
+      - "research-engine/NOISE-DEVICE-COMPILER.md"
+      - ".github/workflows/ci-noise-device-compiler.yml"
+  pull_request:
+    paths:
+      - "research-engine/noise-device-compiler.py"
+      - "research-engine/test_noise_device_compiler.py"
+      - "research-engine/noise-device-compiler-ledger.template.json"
+      - "research-engine/NOISE-DEVICE-COMPILER.md"
+      - ".github/workflows/ci-noise-device-compiler.yml"
+permissions:
+  contents: read
+jobs:
+  offline-contract-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run offline contract and compiler tests
+        run: python -m unittest research-engine/test_noise_device_compiler.py -v
+      - name: Validate NOT RUN ledger invariants
+        run: |
+          python -c "import json; p=json.load(open('research-engine/noise-device-compiler-ledger.template.json')); assert p['status']=='NOT RUN' and p['receipt']['status']=='NOT RUN' and p['authorization']['job_submission'] is False and p['authorization']['spend'] is False and p['authorization']['incident_757b2b9_touched'] is False"
