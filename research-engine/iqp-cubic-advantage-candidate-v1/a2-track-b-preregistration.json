@@ -1,0 +1,14 @@
+{
+  "track": "B",
+  "phase": "A2_preregistration_power_sample_source",
+  "branch": "feat/iqp-a2-track-b-prereg-power-20270101",
+  "entries": [{"n":29,"exact_treewidth":28},{"n":39,"exact_treewidth":38},{"n":49,"exact_treewidth":48}],
+  "estimand": "A2 = 2^n * sum_x p(x)^2",
+  "estimator_source": "anticoncentration.py collision_estimate(samples,n,iid_attested=True); collisions=sum C(count,2); pairs=C(m,2); A2_hat=2^n*collisions/pairs",
+  "hypotheses": {"H0_A2": 1, "H1_A2": 3, "alpha_one_sided": 0.05, "power": 0.8},
+  "power_model": "Poisson pair-collision approximation; required pairs=((z_0.95*sqrt(H0)+z_0.80*sqrt(H1))/(H1-H0))^2*2^n; m=ceil((1+sqrt(1+8*pairs))/2)",
+  "sample_source_exact": "Frozen regenerated circuit cubic-generator.py triples_for(n,2500)+phase_for(triple); samples must be IID from a named independent source, provenance/seed/device recorded before unblinding, no reuse across n, iid_attested=True only with attestation; no samples claimed in this preregistration",
+  "interval": "anticoncentration.py bootstrap_interval(samples,n) deterministic seed 20270101, 1000 resamples, alpha 0.05",
+  "pr16": {"head":"a2a44fb","touch":false,"verify_only":true},
+  "merge_gate": "green exact head plus Zach authorization"
+}
