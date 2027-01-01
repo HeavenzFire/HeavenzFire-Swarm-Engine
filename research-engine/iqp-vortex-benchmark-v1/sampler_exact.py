@@ -138,6 +138,22 @@ def exact_probabilities(contract: dict) -> tuple[np.ndarray, float]:
     return probabilities, normalization
 
 
+def select_n20_contract(document: dict) -> dict:
+    """Accept one circuit or the frozen nine-size generator bundle."""
+    if not isinstance(document, dict):
+        raise TypeError("sampler input must be a JSON object")
+    if document.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
+        return document
+    circuits = document.get("circuits")
+    if not isinstance(circuits, list):
+        raise ValueError("generator bundle must contain a circuits array")
+    matches = [item for item in circuits
+               if isinstance(item, dict) and item.get("n") == N_EXACT]
+    if len(matches) != 1:
+        raise ValueError("generator bundle must contain exactly one n=20 circuit")
+    return matches[0]
+
+
 def sample_exact(contract: dict, seed: int, sample_count: int) -> dict:
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < (1 << 64):
         raise ValueError("seed must be an unsigned 64-bit integer")
@@ -185,7 +201,8 @@ def main() -> None:
     parser.add_argument("--samples", required=True, type=int, help="number of output bitstrings to draw")
     parser.add_argument("--out", required=True, help="receipt JSON output path")
     args = parser.parse_args()
-    contract = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    document = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    contract = select_n20_contract(document)
     receipt = sample_exact(contract, args.seed, args.samples)
     Path(args.out).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
