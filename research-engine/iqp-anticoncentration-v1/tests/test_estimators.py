@@ -40,6 +40,34 @@ class ExactEstimatorTests(unittest.TestCase):
         self.assertAlmostEqual(result.value, 1.0, places=12)
 
 
+class CollisionEstimatorTests(unittest.TestCase):
+    def test_all_identical_samples_have_maximal_collision_statistic(self):
+        result = estimators.collision_anticoncentration(2, ["00"] * 8)
+        self.assertEqual(result.value, 4.0)
+        self.assertEqual(result.sample_count, 8)
+        self.assertIsNone(result.ci95_low)
+        self.assertEqual(result.method, "iid_unordered_collision_pairs")
+
+    def test_collision_estimator_uses_unordered_equal_pairs(self):
+        # Four samples, two equal-output pairs: A2_hat = 4 * 2 / 6.
+        result = estimators.collision_anticoncentration(2, ["00", "00", "01", "01"])
+        self.assertAlmostEqual(result.value, 4.0 / 3.0, places=14)
+
+    def test_collision_estimator_counts_multiplicity_not_unique_strings(self):
+        result = estimators.collision_anticoncentration(2, ["00", "00", "00", "01"])
+        # C(3,2)=3 collisions among C(4,2)=6 pairs.
+        self.assertAlmostEqual(result.value, 2.0, places=14)
+
+    def test_collision_estimator_rejects_invalid_samples(self):
+        for samples in ([], ["0"], ["000"], ["0x", "00"], ["0", "1"]):
+            with self.subTest(samples=samples), self.assertRaises(estimators.InputError):
+                estimators.collision_anticoncentration(2, samples)
+
+    def test_collision_estimator_rejects_invalid_n(self):
+        with self.assertRaises(estimators.InputError):
+            estimators.collision_anticoncentration(0, ["", ""])
+
+
 class SampleEstimatorTests(unittest.TestCase):
     def test_sample_estimator_is_deterministic_for_seed(self):
         values = [1.0 / 8] * 1000
