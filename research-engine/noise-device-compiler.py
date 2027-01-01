@@ -44,15 +44,21 @@ def validate_contract(candidate: dict[str, Any]) -> list[str]:
     cert = candidate.get("treewidth_certificate")
     if not isinstance(cert, dict) or cert.get("verified_independently") is not True:
         failures.append("independent treewidth certificate verification is missing")
-    density = _number(candidate.get("cubic_density"), "cubic_density")
-    if density < 0.25:
-        failures.append("cubic density must be >= 0.25")
+    try:
+        density = _number(candidate.get("cubic_density"), "cubic_density")
+        if density < 0.25:
+            failures.append("cubic density must be >= 0.25")
+    except ValueError as exc:
+        failures.append(str(exc))
     if candidate.get("nested_cubic") is not False:
         failures.append("nested cubic structures are forbidden")
     for key, expected in (("delta", 0.15), ("a", 0.498), ("anticoncentration", 2.0)):
-        actual = _number(candidate.get(key), key)
-        if not math.isclose(actual, expected, rel_tol=0.0, abs_tol=1e-12):
-            failures.append(f"{key} must equal frozen target {expected}")
+        try:
+            actual = _number(candidate.get(key), key)
+            if not math.isclose(actual, expected, rel_tol=0.0, abs_tol=1e-12):
+                failures.append(f"{key} must equal frozen target {expected}")
+        except ValueError as exc:
+            failures.append(str(exc))
     chi = candidate.get("mps_chi_threshold")
     if isinstance(chi, bool) or not isinstance(chi, int) or chi != 4096:
         failures.append("MPS chi threshold must equal 4096")
