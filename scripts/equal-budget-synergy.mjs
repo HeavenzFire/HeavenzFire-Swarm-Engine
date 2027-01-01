@@ -63,9 +63,9 @@ export function modeVote(outputs,tieBreak='qwen2.5:1.5b') {
   }
   const best=Math.max(...[...counts.values()].map(v=>v.count));
   const winners=[...counts.entries()].filter(([,v])=>v.count===best).map(([k])=>k).sort();
-  const chosen=winners.includes('__INVALID__')&&winners.length>1?winners.find(x=>x!=='__INVALID__'):winners[0];
-  const candidates=outputs.filter(x=>x.parsed&&canonical(x.parsed)===chosen);
-  return candidates.find(x=>x.model===tieBreak)||candidates[0]||null;
+  const candidates=outputs.filter(x=>x.parsed&&winners.includes(canonical(x.parsed)));
+  return candidates.find(x=>x.model===tieBreak)||
+    candidates.sort((a,b)=>String(a.model).localeCompare(String(b.model)))[0]||null;
 }
 export function wilson(successes,n,z=1.959963984540054) {
   if(!n)return {lower:0,upper:0};
@@ -84,6 +84,16 @@ export function exactMcNemar(a,b) {
   let term=Math.pow(0.5,d), sum=term;
   for(let i=0;i<k;i++){term*=((d-i)/(i+1));sum+=term;}
   return {aOnly,bOnly,discordant:d,p:Number(Math.min(1,2*sum).toFixed(8))};
+}
+export function holmAdjust(pValues) {
+  const ordered=pValues.map((p,i)=>({p,index:i})).sort((a,b)=>a.p-b.p);
+  let running=0;
+  const adjusted=Array(pValues.length);
+  for(let i=0;i<ordered.length;i++){
+    running=Math.max(running,Math.min(1,(ordered.length-i)*ordered[i].p));
+    adjusted[ordered[i].index]=Number(running.toFixed(8));
+  }
+  return adjusted;
 }
 export function summarizeArm(rows) {
   const successes=rows.filter(x=>x.exact).length, n=rows.length;
@@ -207,6 +217,8 @@ async function main() {
       exactMcNemar:exactMcNemar(arms[candidate].map(x=>x.exact),arms.solo_qwen.map(x=>x.exact))
     };
   }
+  const adjusted=holmAdjust(Object.values(comparisons).map(x=>x.exactMcNemar.p));
+  Object.keys(comparisons).forEach((key,i)=>{comparisons[key].exactMcNemar.pHolm=adjusted[i];});
   const units=Object.values(tokenUnits), parityRatio=Math.max(...units)/Math.min(...units);
   const result={
     schema:'heavenzfire.equal-budget-synergy.v1',
