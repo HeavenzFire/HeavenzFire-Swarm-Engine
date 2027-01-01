@@ -1,0 +1,13 @@
+{
+  "schema": "heavenzfire.iqp-cubic-resource-ledger/1",
+  "status": "NOT_RUN",
+  "experiment_id": null,
+  "arms": {
+    "mps": {"status":"NOT_RUN","chi_max":4096,"wall_seconds":null,"peak_ram_bytes":null,"peak_vram_bytes":null,"samples_requested":null,"samples_retained":null,"energy_joules":null,"energy_unavailable_reason":"NOT RUN"},
+    "tensor_network": {"status":"NOT_RUN","wall_seconds":null,"peak_ram_bytes":null,"peak_vram_bytes":null,"samples_requested":null,"samples_retained":null,"energy_joules":null,"energy_unavailable_reason":"NOT RUN"},
+    "pauli_path": {"status":"NOT_RUN","wall_seconds":null,"peak_ram_bytes":null,"peak_vram_bytes":null,"samples_requested":null,"samples_retained":null,"energy_joules":null,"energy_unavailable_reason":"NOT RUN"},
+    "device": {"status":"NOT_RUN","wall_seconds":null,"qpu_seconds":null,"shots_requested":null,"shots_retained":null,"energy_joules":null,"energy_unavailable_reason":"NOT RUN","provider_cost":null}
+  },
+  "all_attempts_preserved": true,
+  "verdict": "ABSTAIN"
+}
