@@ -52,6 +52,13 @@
         "requirements_file",
         "requirements_sha256",
         "requirements_verified",
+        "source_branch",
+        "source_commit",
+        "source_parent",
+        "github_run_id",
+        "github_artifact_id",
+        "artifact_digest",
+        "artifact_digest_verified",
         "n20"
       ],
       "properties": {
@@ -63,6 +70,32 @@
           "pattern": "^[a-f0-9]{64}$"
         },
         "requirements_verified": {
+          "type": "boolean"
+        },
+        "source_branch": {
+          "type": "string"
+        },
+        "source_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "source_parent": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "github_run_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "github_artifact_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "artifact_digest_verified": {
           "type": "boolean"
         },
         "n20": {
@@ -219,7 +252,8 @@
               "conclusion",
               "artifact_id",
               "artifact_digest",
-              "metadata_verified"
+              "metadata_verified",
+              "artifact_digest_verified"
             ],
             "properties": {
               "run_id": {
@@ -249,9 +283,18 @@
               },
               "metadata_verified": {
                 "const": true
+              },
+              "artifact_digest_verified": {
+                "type": "boolean"
               }
             }
           }
+        },
+        "raw_samples_artifact_member": {
+          "type": "string"
+        },
+        "artifact_digest_verified": {
+          "type": "boolean"
         }
       }
     },
