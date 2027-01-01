@@ -136,6 +136,38 @@ class DefinitionAndReceiptTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "ABSTAIN")
         self.assertTrue(any("independent verifier" in x for x in result["blockers"]))
 
+    def test_anticoncentration_target_has_no_invented_tolerance(self):
+        result = estimators.evaluate_receipt({
+            "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
+            "n": 30,
+            "graph": {"treewidth_lower_bound": 25, "cubic_density": 0.25, "nested_cubic": False},
+            "metrics": {
+                "anticoncentration": {"measured": True, "value": 3.5, "sample_count": 10000},
+                "iid_provenance_sha256": "c" * 64
+            },
+            "mps_screening": {}
+        })
+        self.assertEqual(result["verdict"], "ABSTAIN")
+        self.assertEqual(result["failures"], [])
+        self.assertTrue(any("acceptance interval" in x for x in result["blockers"]))
+        self.assertTrue(any("a_{1/10}" in x for x in result["blockers"]))
+        self.assertTrue(any("delta=0.15" in x for x in result["blockers"]))
+
+    def test_mps_at_or_below_chi4096_reaching_xeb_gate_fails_screen(self):
+        result = estimators.evaluate_receipt({
+            "schema": "heavenzfire.iqp.anticoncentration-receipt.v1",
+            "n": 30,
+            "graph": {"treewidth_lower_bound": 25, "cubic_density": 0.25, "nested_cubic": False},
+            "metrics": {},
+            "mps_screening": {
+                "measured": True, "chi_max": 4096, "receipt_sha256": "d" * 64,
+                "budget_equivalence_verified": True, "complete_sweep": True,
+                "reached_xeb_quality_gate": True
+            }
+        })
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertTrue(any("MPS reached" in x for x in result["failures"]))
+
     def test_contract_explicitly_marks_unknown_formula(self):
         contract = json.loads((ROOT / "contract.json").read_text(encoding="utf-8"))
         self.assertIsNone(contract["a_1_10_definition"])
