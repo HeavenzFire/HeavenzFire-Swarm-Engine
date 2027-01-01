@@ -153,6 +153,8 @@ def sample_exact(contract: dict, seed: int, sample_count: int) -> dict:
     )]
     unsigned_receipt = {
         "schema": "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
+        "sampler_version": "hf-iqp-vortex-exact-sampler/1.0.0",
+        "numpy_version": np.__version__,
         "n": N_EXACT,
         "circuit_sha256": contract["circuit_sha256"],
         "statevector_algorithm": STATEVECTOR_ALGORITHM,
