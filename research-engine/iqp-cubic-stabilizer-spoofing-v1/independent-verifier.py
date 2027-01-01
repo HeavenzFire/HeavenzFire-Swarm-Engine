@@ -79,9 +79,21 @@ def verify_receipt(receipt, bundle):
         if set(arms)!=ARMS:raise ValueError("required attacker matrix incomplete")
         stab=arms["stabilizer"]
         pred=stab.get("applicability",{})
-        if pred.get("status") not in {"APPLICABLE","NOT_APPLICABLE"} or not pred.get("predicate_id"):
-            raise ValueError("stabilizer applicability predicate missing")
-        expected="NOT RUN" if pred["status"]=="APPLICABLE" else "NOT_APPLICABLE"
+        # Recompute applicability from the independently verified circuit, not
+        # from the producer's receipt. For exp(i*2*pi*k/9*P), only k=0
+        # gives an identity/Clifford rotation in this encoded family.
+        phases=[term.get("phase_k") for term in circuit.get("cubic_terms",[])]
+        if any(not isinstance(k,int) or isinstance(k,bool) or not 0<=k<=8 for k in phases):
+            raise ValueError("candidate phase_k values invalid")
+        non_clifford=[k for k in phases if k!=0]
+        expected_pred_status="APPLICABLE" if not non_clifford else "NOT_APPLICABLE"
+        expected_reason=("all cubic Pauli rotations are identity rotations" if not non_clifford else
+            "at least one phase_k is nonzero; 2*pi*k/9 is not a Clifford pi/4 Pauli rotation")
+        if pred!={"predicate_id":"diagonal-pauli-rotation-clifford-phase-2pi-over-9-v1",
+                  "predicate_proven":not non_clifford,"status":expected_pred_status,
+                  "non_clifford_phase_count":len(non_clifford),"reason":expected_reason}:
+            raise ValueError("stabilizer applicability predicate mismatch against candidate")
+        expected="NOT RUN" if expected_pred_status=="APPLICABLE" else "NOT_APPLICABLE"
         if stab.get("status")!=expected:raise ValueError("stabilizer status contradicts predicate")
         if arms["low_rank_mps"].get("status")!="NOT RUN" or arms["low_rank_mps"].get("chi_max")!=4096 or arms["low_rank_mps"].get("attempts")!=[]:
             raise ValueError("MPS execution/chi cap spoofed")
