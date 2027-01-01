@@ -1,0 +1,27 @@
+{
+  "sampler": {
+    "n": 20,
+    "normalization_observed_hex": "0x1.fffffffffffffp-1",
+    "numpy_version": "2.2.3",
+    "probability_convention": "f(z)=sum_i theta_i*s_i + sum_(i,j) theta_ij*s_i*s_j; s_i=(-1)^bit_i",
+    "probability_count": 1048576,
+    "probability_vector_sha256": "sha256:82f401575b27c3c73740726187e0da0c46aa5354a692296ec558ab7c4ce2118e",
+    "raw_samples_artifact_member": "exact-sampler-receipt.json:samples",
+    "raw_samples_sha256": "b43b416416bea0767840fcc806aee6f7be31833ef77e94cf8b962dedfc226b7a",
+    "receipt_sha256": "sha256:4b311d52d7788d19e0b8328caec58a63104c5ec474441588f888b2e7db0a7ab1",
+    "rng_algorithm": "numpy.random.PCG64",
+    "sample_count": 1024,
+    "sampler_version": "hf-iqp-vortex-exact-sampler/1.0.0"
+  },
+  "schema": "heavenzfire.iqp.exact-sampler-subreceipt.v1",
+  "source": {
+    "artifact_digest": "sha256:39e7078552b63df54b288ea37355acebd1a72944ef32d33ed3272fdf35f1eafa",
+    "artifact_digest_verified": true,
+    "artifact_id": 18386709487,
+    "branch": "feat/iqp-vortex-exact-sampler-n20-v2-phase-audit-20270101",
+    "commit": "70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
+    "parent": "b4edd317a4a7921d65059cffa5fa1b040e6dd00f",
+    "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+    "workflow_run_id": 53103419515
+  }
+}
