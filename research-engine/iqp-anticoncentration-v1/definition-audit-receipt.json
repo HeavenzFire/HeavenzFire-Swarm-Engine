@@ -1,0 +1,144 @@
+{
+  "schema": "heavenzfire.iqp.definition-audit-receipt.v1",
+  "version": "1.0.0",
+  "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
+  "source_main_head": "a9728e4f28ce0a420daa5ca76904caeab826f421",
+  "audit_branch": "audit/iqp-a-delta-definition-boundary-20270101",
+  "frozen_build1_spec": {
+    "commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
+    "path": "research-engine/iqp-vortex-benchmark-v1/SPEC.md",
+    "blob_sha": "41a45c6e4b1bd2779eeb5b18fd20779115141ef4",
+    "scope_note": "Build 1 quadratic specification; Build 2 cubic metrics remain segregated."
+  },
+  "build2_summary": {
+    "path": "research-engine/iqp-vortex-benchmark-v1/BUILD2-MEASURED-EXTENSION.md",
+    "blob_sha": "9548a1c4b68e42b8cd3aab8ba7af88e6a85717ed",
+    "recorded_values": {
+      "delta": 0.15,
+      "reported_label": "Density spacing",
+      "nested_cubic_densities": [
+        1,
+        "1/3",
+        "1/10"
+      ],
+      "a_1_10_at_density_1_10": 0.498,
+      "a_reported_status": "PASS",
+      "anticoncentration": 2,
+      "n30_chi4096": "ABSTAIN"
+    },
+    "evidence_class": "OWNER_SUPPLIED_SUMMARY_ONLY",
+    "raw_run_ids_present": false,
+    "per_seed_observations_present": false,
+    "confidence_intervals_present": false,
+    "resource_ledgers_present": false,
+    "source_artifact_hashes_present": false
+  },
+  "chi_density_audit": {
+    "branch": "audit/iqp-vortex-chi-density-mps-20270101",
+    "head": "2bd8f0fd804b4d4832b5344a6e2bdcb0faba5aae",
+    "report_path": "research-engine/iqp-vortex-benchmark-v1/CHI-DENSITY-MPS-ATTACK.md",
+    "report_blob_sha": "bc0ef3c3dc52701188581f465c838f9c2f8ad832",
+    "verdict": "ABSTAIN",
+    "mps_execution": "NOT RUN",
+    "exact_blocker": "No reproducible Build 2 inputs or formal chi-density definition/estimator; raw circuit instances, seeds, coefficients, MPS configuration, convergence traces, observables, resource ledger, attempt records and output hashes are absent."
+  },
+  "source_search": {
+    "github_default_branch": "main",
+    "github_code_search_queries": [
+      "a_(1/10)",
+      "a_1/10",
+      "a_{1/10}",
+      "delta observable estimator confidence interval",
+      "chi density report",
+      "density spacing estimator"
+    ],
+    "relevant_findings": [
+      "BUILD2-MEASURED-EXTENSION.md contains only the reported values and explicitly disclaims raw observations, confidence intervals, resource ledgers and artifact hashes.",
+      "iqp-cubic-advantage-candidate-v1/CONTRACT.md explicitly says a and delta have no specified mathematical observable or coefficient map and must remain ABSTAIN.",
+      "iqp-cubic-advantage-candidate-v1/DENSITY-NOISE-XEB-TVD-PROTOCOL.md defines A2 but does not define a or delta.",
+      "CHI-DENSITY-MPS-ATTACK.md explicitly lists the chi-density definition/normalization/estimator and raw reproducible inputs as missing."
+    ],
+    "local_workspace_search": {
+      "scope": "authorized local HeavenzFire workstation root only",
+      "result": "No exact a_1/10, delta=0.15, or chi-density report matches found in the searched local workspace.",
+      "workspace_identity": "fix/e2e-local-only-20261228 at 5c4e8a5bb4be6ac42417dc1b7a94247088a96c9b",
+      "dirty_tracked_files_observed": 31,
+      "action": "Read-only search; unrelated dirty work preserved.",
+      "limitation": "The authorized local root is not the Swarm Engine checkout; locations outside that root, including Downloads, were not searched."
+    }
+  },
+  "gates": {
+    "a_1_10": {
+      "target": 0.498,
+      "definition": null,
+      "verdict": "ABSTAIN",
+      "missing": [
+        "mathematical observable and symbol definition",
+        "normalization and units",
+        "coefficient map from each frozen circuit/instance to the observable",
+        "sampling measure and population",
+        "estimator and finite-sample bias treatment",
+        "uncertainty estimator and confidence-interval construction",
+        "predeclared acceptance interval and decision rule",
+        "raw per-instance observations, seeds and provenance"
+      ],
+      "reported_pass_is_not_independently_verified": true
+    },
+    "delta": {
+      "target": 0.15,
+      "reported_label": "density spacing",
+      "definition": null,
+      "verdict": "ABSTAIN",
+      "missing": [
+        "formal meaning of delta beyond the label density spacing",
+        "quantity/axis whose spacing is measured",
+        "formula and normalization",
+        "units and sign/direction convention",
+        "mapping to the reported density points and each circuit instance",
+        "estimator and finite-sample treatment",
+        "uncertainty estimator and confidence interval",
+        "predeclared acceptance interval and decision rule",
+        "raw per-instance observations, seeds and provenance"
+      ]
+    },
+    "anticoncentration_A2": {
+      "definition": "A2 = 2^n * sum_x p(x)^2",
+      "iid_collision_estimator": "A2_hat = 2^n * 2*K/(N*(N-1)), where K is the total number of unordered equal-output sample pairs and N is retained IID sample count.",
+      "estimator_implementation": "collision_anticoncentration requires explicit IID attestation.",
+      "measurement_status": "NOT RUN",
+      "collision_estimator_uncertainty_status": "NOT IMPLEMENTED: collision estimator currently returns null confidence limits; protocol asks for a deterministic-seed bootstrap interval.",
+      "target": 2,
+      "target_acceptance_rule": null,
+      "target_acceptance_verdict": "ABSTAIN",
+      "separate_from_a_and_delta": true
+    },
+    "mps_chi4096": {
+      "execution": "NOT RUN",
+      "verdict": "ABSTAIN",
+      "blocker": "No reproducible Build 2 inputs, MPS implementation/configuration, raw observables, convergence evidence, or frozen target-quality definition."
+    }
+  },
+  "prior_ci": {
+    "run_id": 53109323257,
+    "tested_head": "6df49ade609a50a70586d881ba596f8b03bf5545",
+    "conclusion": "success",
+    "job_id": 164459506348,
+    "job_conclusion": "success",
+    "tests_passed": 25,
+    "artifact_count": 0,
+    "pr": 11,
+    "merged": true,
+    "merge_commit": "a9728e4f28ce0a420daa5ca76904caeab826f421"
+  },
+  "overall_verdict": "ABSTAIN",
+  "not_run": [
+    "real IID sample measurement for A2",
+    "collision-estimator bootstrap confidence interval",
+    "a_1_10 estimator and measurement",
+    "delta estimator and measurement",
+    "n=30/40/50 experimental sampling",
+    "MPS chi sweep through 4096",
+    "Build 2 independent verifier execution"
+  ],
+  "claim_boundary": "This receipt audits definitions and available evidence only. It is not an experiment result and makes no quantum-advantage claim."
+}
