@@ -172,6 +172,7 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
     if bootstrap_resamples < 1:
         raise ValueError("bootstrap_resamples must be positive")
     bootstrap = np.empty(bootstrap_resamples, dtype=np.float64)
+    # Bootstrap resamples the already-scaled per-sample XEB observations directly.
     for index in range(bootstrap_resamples):
         chosen = rng.integers(0, sample_count, size=sample_count, dtype=np.int64)
         bootstrap[index] = float(np.mean(observed[chosen], dtype=np.float64))
