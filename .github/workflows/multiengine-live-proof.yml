@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/live-multiengine-proof-20261231
+      - feat/swarm-learning-loop-20261231
     paths:
       - scripts/multiengine-live-proof.mjs
       - scripts/multiengine-live-proof.test.mjs
@@ -13,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: heavenzfire-multiengine-live-proof
@@ -51,6 +53,22 @@ jobs:
           ollama pull llama3.2:1b
           ollama pull gemma3:1b
           ollama list
+      - name: Restore previous completed run as learning baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous_run="$(gh run list --workflow multiengine-live-proof.yml --branch "$GITHUB_REF_NAME" --limit 20 --json databaseId,status --jq "[.[] | select((.databaseId|tostring) != \"$GITHUB_RUN_ID\" and .status == \"completed\")][0].databaseId // empty")"
+          if [[ -n "$previous_run" ]]; then
+            gh run download "$previous_run" --name heavenzfire-qwen-llama-gemma-live-proof --dir previous-evidence || true
+          fi
+          if [[ -f previous-evidence/summary.json ]]; then
+            echo "PREVIOUS_SUMMARY_PATH=previous-evidence/summary.json" >> "$GITHUB_ENV"
+            echo "Previous completed evidence restored for adaptive reviewer weighting."
+          else
+            echo "No previous completed evidence artifact; initializing equal reviewer weights."
+          fi
       - name: Execute real primary inference and blind cross-model review
         run: node scripts/multiengine-live-proof.mjs
       - name: Upload receipts and summary
