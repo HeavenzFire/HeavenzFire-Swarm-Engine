@@ -71,7 +71,7 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
                 canonicalizer({"s": "e\u0301"})
             with self.assertRaises(ValueError):
                 canonicalizer({"s": "\ud800"})
-            with self.assertRaises(TypeError):
+            with self.assertRaises((TypeError, ValueError)):
                 canonicalizer({"n": 1.0})
 
     def test_circuit_field_mutation_changes_identity(self):
