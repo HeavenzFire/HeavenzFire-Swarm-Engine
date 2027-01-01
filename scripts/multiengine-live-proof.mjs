@@ -77,7 +77,35 @@ export function historicalReviewerWeights(previousSummary, models) {
   }));
 }
 
-export function buildNextRunPlan({ runId, perModel, perReviewer, validPeerReviews, peerReviewTotal, weightedPeerReviewDecisionAccuracy }) {
+export function aggregateTaskConsensus(taskReviews, objectiveScores, modelIds, reviewerWeights) {
+  const weightedScores = Object.fromEntries(modelIds.map(id => [id, 0]));
+  for (const review of taskReviews) {
+    if (!review.valid || !review.parsed) continue;
+    const weight = reviewerWeights[review.reviewer] ?? 1;
+    if (review.parsed.winner === 'A') weightedScores[review.candidateA] += weight;
+    else if (review.parsed.winner === 'B') weightedScores[review.candidateB] += weight;
+    else if (review.parsed.winner === 'tie') {
+      weightedScores[review.candidateA] += weight / 2;
+      weightedScores[review.candidateB] += weight / 2;
+    }
+  }
+  const maxVote = Math.max(...Object.values(weightedScores));
+  const consensusWinners = modelIds.filter(id => Math.abs(weightedScores[id] - maxVote) < 1e-9);
+  const rank = id => [objectiveScores[id]?.exact ? 1 : 0, objectiveScores[id]?.fieldMatches ?? 0];
+  const bestRank = modelIds.map(rank).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
+  const objectiveWinners = modelIds.filter(id => {
+    const value = rank(id);
+    return value[0] === bestRank[0] && value[1] === bestRank[1];
+  });
+  return {
+    weightedScores,
+    consensusWinners,
+    objectiveWinners,
+    matchesObjective: consensusWinners.length > 0 && consensusWinners.every(id => objectiveWinners.includes(id))
+  };
+}
+
+export function buildNextRunPlan({ runId, perModel, perReviewer, validPeerReviews, peerReviewTotal, weightedPeerReviewDecisionAccuracy, taskConsensusAccuracy }) {
   const actions = [];
   if (validPeerReviews < peerReviewTotal) {
     actions.push({
@@ -105,6 +133,13 @@ export function buildNextRunPlan({ runId, perModel, perReviewer, validPeerReview
         evidence: `${stats.exactTasks}/${stats.tasks} exact tasks`
       });
     }
+  }
+  if (taskConsensusAccuracy < 0.75) {
+    actions.push({
+      priority: 'high',
+      action: 'improve weighted pairwise consensus before treating model votes as a reliable swarm decision',
+      evidence: `task-level consensus accuracy=${taskConsensusAccuracy}`
+    });
   }
   if (weightedPeerReviewDecisionAccuracy < 0.7) {
     actions.push({
@@ -285,6 +320,7 @@ async function main() {
       const expectedWinner = objectiveReviewOutcome(candidateAScore, candidateBScore);
       const review = {
         reviewer: reviewer.id,
+        historicalReviewerWeight: historicalWeights[reviewer.id],
         candidateA: peers[0].model,
         candidateB: peers[1].model,
         parsed,
@@ -307,6 +343,7 @@ async function main() {
         outputSha256: sha256(result.output),
         parsedReview: parsed,
         reviewSchemaValid: valid,
+        historicalReviewerWeight: historicalWeights[reviewer.id],
         candidateAScore,
         candidateBScore,
         expectedWinner,
@@ -353,6 +390,18 @@ async function main() {
   const weightedPeerReviewDecisionAccuracy = Number((validReviewRows.reduce(
     (sum, review) => sum + historicalWeights[review.reviewer] * (review.decisionCorrect ? 1 : 0), 0
   ) / Math.max(Number.EPSILON, weightedDenominator)).toFixed(4));
+  const taskConsensus = TASKS.map(task => {
+    const objectiveScores = Object.fromEntries(modelMetadata.map(model => [
+      model.id,
+      objectiveScore(extractJson(outputs[model.id][task.id]), task.expected)
+    ]));
+    const reviewsForTask = reviews.filter(review => review.taskId === task.id);
+    return {
+      taskId: task.id,
+      ...aggregateTaskConsensus(reviewsForTask, objectiveScores, modelMetadata.map(model => model.id), historicalWeights)
+    };
+  });
+  const taskConsensusAccuracy = Number((taskConsensus.filter(task => task.matchesObjective).length / Math.max(1, taskConsensus.length)).toFixed(4));
   const runId = 'multiengine-' + (process.env.GITHUB_RUN_ID || Date.now());
   const nextRunPlan = buildNextRunPlan({
     runId,
@@ -360,12 +409,13 @@ async function main() {
     perReviewer,
     validPeerReviews: validReviewRows.length,
     peerReviewTotal: peer.length,
-    weightedPeerReviewDecisionAccuracy
+    weightedPeerReviewDecisionAccuracy,
+    taskConsensusAccuracy
   });
 
   const summary = {
     schema: 'heavenzfire.multiengine.summary.v1',
-    runId: 'multiengine-' + (process.env.GITHUB_RUN_ID || Date.now()),
+    runId,
     startedAt,
     finishedAt: new Date().toISOString(),
     branch: process.env.GITHUB_REF_NAME || null,
@@ -383,6 +433,8 @@ async function main() {
     previousRun: previousSummary ? { runId: previousSummary.runId ?? null, commit: previousSummary.commit ?? null } : null,
     historicalReviewerWeights: historicalWeights,
     weightedPeerReviewDecisionAccuracy,
+    taskConsensus,
+    taskConsensusAccuracy,
     nextRunPlan,
     validPeerReviews: peer.filter(r => r.reviewSchemaValid).length,
     peerReviewTotal: peer.length,
@@ -409,6 +461,8 @@ async function main() {
     historicalReviewerWeights: historicalWeights,
     perReviewer,
     weightedPeerReviewDecisionAccuracy,
+    taskConsensus,
+    taskConsensusAccuracy,
     nextRunPlan
   }, null, 2) + '\n');
   console.log(JSON.stringify(summary, null, 2));
@@ -418,7 +472,8 @@ async function main() {
   }
   if (!summary.allCallsConfirmedReal ||
       summary.validPeerReviews !== summary.peerReviewTotal ||
-      summary.weightedPeerReviewDecisionAccuracy < 0.7) {
+      summary.weightedPeerReviewDecisionAccuracy < 0.7 ||
+      summary.taskConsensusAccuracy < 0.75) {
     throw new Error('live_inference_or_review_quality_gate_failed');
   }
 }
