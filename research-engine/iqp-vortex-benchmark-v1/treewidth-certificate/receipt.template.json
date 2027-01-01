@@ -3,7 +3,8 @@
   "repository": "HeavenzFire/HeavenzFire-Swarm-Engine",
   "protocol_head": "60565bb52c2324d353e1629b2fdaa3a610215b86",
   "branch": "feat/iqp-vortex-treewidth-cert-20270101",
-  "status": "NOT RUN",
+  "verdict": "ABSTAIN",
+  "computation_status": "NOT RUN",
   "threshold": 25,
   "certificate_type": "grid_minor",
   "graph": null,
@@ -19,6 +20,16 @@
     "anticoncentration_target": 2.0,
     "mps_chi_threshold": 4096
   },
-  "tests": {"status": "NOT RUN", "passed": 0, "failed": 0},
-  "blockers": ["No graph instance or grid-minor certificate supplied to this verifier."]
+  "verifier_ci": {
+    "run_id": 53106441409,
+    "conclusion": "success",
+    "tests_passed": 8,
+    "tests_failed": 0
+  },
+  "independent_review": "NOT RUN",
+  "blockers": [
+    "No n=30/40/50+ graph instance or grid-minor witness was supplied to the verifier.",
+    "No generator-to-graph extraction or grid-minor discovery run was performed.",
+    "The verified lower bound for the target graph is therefore unknown."
+  ]
 }
