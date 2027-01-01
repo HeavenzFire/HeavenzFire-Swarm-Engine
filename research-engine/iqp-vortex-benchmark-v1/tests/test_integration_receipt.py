@@ -167,5 +167,9 @@ class IntegrationReceiptTests(unittest.TestCase):
         self.assertIn("not a hardness target", protocol)
         self.assertIn("1,000,000-sample / 20-replicate", protocol)
 
+        self.assertIn("treewidth at most 2", protocol)
+        self.assertIn("dbar = 3, 4, 6, 8", protocol)
+        self.assertIn("lowest-density candidate", protocol)
+
 if __name__ == "__main__":
     unittest.main()
