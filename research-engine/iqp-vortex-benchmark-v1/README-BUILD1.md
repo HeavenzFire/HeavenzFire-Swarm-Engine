@@ -19,7 +19,7 @@ The n=20 sampler draws 10,000 fixed-width bitstrings from the exact distribution
 
 The independent direct-definition tests compare the transform implementation against a separate O(4^n) amplitude sum for n=4 and n=6, test normalization through n=10, verify the zero-phase identity distribution, and assert that n=30 is rejected before state allocation. The n=20 CI run executes the full exact statevector and 10,000-sample receipt.
 
-The independent verifier rejects duplicate JSON keys, UTF-8 BOMs, non-finite constants and all floating-point JSON values. It independently regenerates all nine vortex circuits and all 27 topology-control circuits.
+The independent verifier rejects duplicate JSON keys, UTF-8 BOMs, non-finite constants and all floating-point JSON values. CI pins checkout v5, setup-python v6 and upload-artifact v5 to verified upstream commit SHAs, uses ubuntu-24.04 and Python 3.12.16. It independently regenerates all nine vortex circuits and all 27 topology-control circuits.
 
 Control arms are vortex topology, digest-ranked uniform topology, and the distance-1-then-2 circulant structured graph. Each has its own full contract and SHA-256 identity, with degree sequence/histogram, connected components and deterministic min-fill treewidth upper bound.
 
