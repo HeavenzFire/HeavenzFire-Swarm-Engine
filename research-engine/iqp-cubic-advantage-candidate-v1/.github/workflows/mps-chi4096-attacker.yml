@@ -1,0 +1,45 @@
+name: IQP cubic MPS chi4096 attacker
+on:
+  push:
+    branches: ["audit/iqp-cubic-mps-chi4096-20270101"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mps-attacker-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.2.3
+      - name: Generate frozen candidate contracts
+        run: python research-engine/iqp-cubic-advantage-candidate-v1/cubic-generator.py --out /tmp/contracts.json --receipt /tmp/base-receipt.json
+      - name: Run independent candidate verifier
+        run: python research-engine/iqp-cubic-advantage-candidate-v1/independent-verifier.py --contracts /tmp/contracts.json --receipt /tmp/verifier-receipt.json
+      - name: MPS kernel and ordering tests
+        run: python -m unittest discover -s research-engine/iqp-cubic-advantage-candidate-v1/mps-attacker/tests -v
+      - name: MPS candidate preflight — missing phase map must remain NOT RUN
+        run: |
+          python research-engine/iqp-cubic-advantage-candidate-v1/mps-chi4096-attacker.py --contracts /tmp/contracts.json --preflight-only --out /tmp/mps-receipt.json
+          python -c "import json; r=json.load(open('/tmp/mps-receipt.json')); assert r['circuits_attempted']==0 and r['verdict']=='ABSTAIN' and any('NOT RUN' in x for x in r['blockers'])"
+      - name: Emit resource and execution ledger
+        run: |
+          python - <<'PY'
+          import json, os, platform, sys
+          ledger={'schema':'heavenzfire.iqp-mps-resource-ledger.v1','runner':'GitHub Actions ubuntu-latest',
+                  'python':sys.version,'platform':platform.platform(),'numpy':'2.2.3',
+                  'ci_kernel_tests':'EXECUTED','candidate_mps_execution':'NOT RUN',
+                  'candidate_fidelity':'NOT RUN','candidate_tvd':'NOT RUN','candidate_xeb':'NOT RUN',
+                  'target_device_resource_claim':'NOT MEASURED','verdict':'ABSTAIN'}
+          with open('mps-resource-ledger.json','w') as f: json.dump(ledger,f,sort_keys=True,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mps-chi4096-ci-receipt
+          path: |
+            /tmp/mps-receipt.json
+            /tmp/verifier-receipt.json
+            mps-resource-ledger.json
