@@ -13,4 +13,6 @@ The independent verifier runs the required unittest suite itself, records the ac
 
 The contract canonicalizer implements the RFC 8785 rules exercised by the frozen contract subset: UTF-16 property ordering, NFC strings, valid Unicode scalar values, interoperable safe integers, and exact JSON escaping. Floating-point values are forbidden by the circuit schema. The generator and verifier canonicalizers are separately coded and tested against the same canonical byte vectors.
 
+The CI workflow pins checkout, setup-python, and upload-artifact to the exact upstream action commit SHAs used in this run.
+
 Build 2 cubic chi-density observations are kept in `BUILD2-MEASURED-EXTENSION.md` and are excluded from all Build 1 circuit hashes and verdicts.
