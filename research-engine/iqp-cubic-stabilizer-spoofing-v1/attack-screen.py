@@ -11,7 +11,7 @@ CHI_MAX = 4096
 WALL_CAP_SECONDS = 3600
 HOST_RAM_CAP_BYTES = 32 * 1024**3
 SAMPLE_TARGET = 10000
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 9
 REQUIRED_ARMS = ("stabilizer", "low_rank_mps", "pauli_path", "spoofing")
 
 def canonical_bytes(value):
