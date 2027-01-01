@@ -6,6 +6,7 @@ on:
       - "feat/iqp-vortex-integration-receipt-*"
     paths:
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-schema.json"
+      - "research-engine/iqp-vortex-benchmark-v1/integration-receipt.json"
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-validator.py"
       - "research-engine/iqp-vortex-benchmark-v1/tests/test_integration_receipt.py"
       - "research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py"
@@ -26,7 +27,7 @@ jobs:
           python-version: "3.12"
       - name: Run integration receipt contract tests
         run: python -m unittest discover -s research-engine/iqp-vortex-benchmark-v1/tests -p 'test_integration_receipt.py' -v
-      - name: Confirm missing evidence remains NOT RUN
+      - name: Confirm missing receipt remains NOT RUN
         shell: bash
         run: |
           set +e
@@ -34,3 +35,11 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 2
+      - name: Evaluate checked-in integration receipt without promoting missing evidence
+        shell: bash
+        run: |
+          set +e
+          python research-engine/iqp-vortex-benchmark-v1/integration-receipt-validator.py --receipt research-engine/iqp-vortex-benchmark-v1/integration-receipt.json
+          status=$?
+          set -e
+          test "$status" -eq 3
