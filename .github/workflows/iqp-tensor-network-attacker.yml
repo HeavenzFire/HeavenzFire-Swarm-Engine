@@ -1,0 +1,40 @@
+name: IQP tensor-network attacker branch CI
+
+on:
+  push:
+    branches:
+      - attack/tensor-network-attacker-20270101
+
+permissions:
+  contents: read
+
+jobs:
+  tensor-network-attacker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s research-engine/iqp-cubic-advantage-candidate-v1/tests -v
+      - name: Emit fail-closed receipt
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          set +e
+          python research-engine/iqp-cubic-advantage-candidate-v1/tensor_network_attacker.py --write-receipt artifacts/tn-attacker-receipt.json
+          rc=$?
+          set -e
+          if [ "$rc" -ne 3 ]; then
+            echo "Expected ABSTAIN exit code 3, got $rc" >&2
+            exit 1
+          fi
+      - name: Upload receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tensor-network-attacker-receipt
+          path: artifacts/tn-attacker-receipt.json
+          if-no-files-found: warn
