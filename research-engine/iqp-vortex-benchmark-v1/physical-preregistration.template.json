@@ -1,0 +1,63 @@
+{
+  "schema": "heavenzfire.iqp.physical-preregistration.v1",
+  "protocol_id": "iqp-vortex-physical-device/0.1.0-draft",
+  "status": "DRAFT_NOT_PREREGISTERED",
+  "frozen_spec_commit": "32203d78f979c6e2ff38eb01d624568b95c0a483",
+  "preregistration": {
+    "timestamp_utc": null,
+    "protocol_sha256": null,
+    "analysis_code_sha256": null,
+    "independent_seed_manifest_commitment_sha256": null,
+    "custodian_role": "Independent seed custodian; identity and appointment not yet established.",
+    "source_blinding": "Source labels masked until metrics, exclusions and confidence intervals are frozen.",
+    "unblinding_condition": "After raw artifact hashes and analysis outputs are committed; never before.",
+    "exclusions": "No post-hoc exclusions; all failed, partial, timed-out and cancelled attempts retained."
+  },
+  "target_selection": {
+    "allowed_primary_n": [
+      20,
+      30,
+      40,
+      50
+    ],
+    "n20_role": "calibration_only_not_advantage_candidate",
+    "selection_rule": "Advance only when at least two independent classical attack families fail within equal frozen caps and an independent probability verifier remains available.",
+    "density_definition": "rho_E = number_of_two_body_edges / choose(n,2); use only frozen Vortex, Uniform-topology and Structured-graph controls. Any new density sweep requires a new experiment contract.",
+    "noise_multipliers": [
+      0,
+      0.25,
+      0.5,
+      1
+    ],
+    "primary_noise_model": "timestamped backend calibration snapshot; simulator sensitivity sweep only"
+  },
+  "thresholds": {
+    "frozen_engineering_samples": 10000,
+    "max_attempts": 3,
+    "wall_seconds": 3600,
+    "host_ram_bytes": 34359738368,
+    "accelerator_count": 1,
+    "absolute_xeb_point_min_exclusive": 0.01,
+    "xeb_ci95_lower_min_exclusive": 0.01,
+    "exact_fixture_tvd_max_inclusive": 0.05,
+    "comparative_xeb_ci95_lower_min_exclusive": 0,
+    "advantage_requires": "QPU quality gate plus positive paired lower-95%-CI against every required applicable attacker, and a measured end-to-end resource advantage at equal quality/sample count."
+  },
+  "falsification": {
+    "circuit_or_compiled_semantics_mismatch": "FAIL",
+    "independent_exact_fixture_mismatch": "FAIL",
+    "absolute_xeb_gate_missed": "FAIL",
+    "any_required_classical_attacker_outperforms": "No comparative advantage for that instance.",
+    "missing_oracle_or_raw_samples_or_ledger": "ABSTAIN",
+    "no_hardware_execution": "NOT RUN"
+  },
+  "execution": {
+    "provider_signup_authorized": false,
+    "account_linking_authorized": false,
+    "job_submission_authorized": false,
+    "spend_authorized": false,
+    "external_contact_authorized": false,
+    "publication_authorized": false,
+    "incident_757b2b9_touched": false
+  }
+}
