@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Receipt-producing XEB/TVD evaluator for frozen n=20 IQP sample streams.
+
+Input probabilities are little-endian IEEE-754 float64 values, one per
+computational-basis outcome in integer order 0..2**n-1. Sample files are
+UTF-8 text, one unsigned decimal outcome integer per line.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+
+N = 20
+DIMENSION = 1 << N
+SAMPLE_COUNT = 1_000_000
+BATCH_SIZE = 50_000
+BATCHES = SAMPLE_COUNT // BATCH_SIZE
+T95_DF19 = 2.093024054
+SOURCES = ("iqp_sampler", "uniform_attacker", "mps_attacker")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return "sha256:" + h.hexdigest()
+
+
+def mean_ci(values):
+    if len(values) != BATCHES:
+        raise ValueError(f"exactly {BATCHES} independent batches required")
+    mean = sum(values) / len(values)
+    variance = sum((x - mean) ** 2 for x in values) / (len(values) - 1)
+    half = T95_DF19 * math.sqrt(variance / len(values))
+    return {"mean": mean, "ci95": [mean - half, mean + half]}
+
+
+def read_probabilities(path: Path):
+    raw = path.read_bytes()
+    if len(raw) != DIMENSION * 8:
+        raise ValueError(f"probability vector must be exactly {DIMENSION * 8} bytes")
+    import struct
+    values = struct.unpack("<" + "d" * DIMENSION, raw)
+    if any(not math.isfinite(p) or p < 0.0 for p in values):
+        raise ValueError("probabilities must be finite and nonnegative")
+    total = math.fsum(values)
+    if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=1e-10):
+        raise ValueError(f"probability vector must sum to 1 (observed {total!r})")
+    return values, raw
+
+
+def read_samples(path: Path):
+    values = []
+    with path.open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            value = line.strip()
+            if not value:
+                raise ValueError(f"blank sample at line {line_number}")
+            try:
+                outcome = int(value, 10)
+            except ValueError as exc:
+                raise ValueError(f"non-integer sample at line {line_number}") from exc
+            if str(outcome) != value or not 0 <= outcome < DIMENSION:
+                raise ValueError(f"sample out of canonical range at line {line_number}")
+            values.append(outcome)
+    if len(values) != SAMPLE_COUNT:
+        raise ValueError(f"expected exactly {SAMPLE_COUNT} samples; got {len(values)}")
+    return values
+
+
+def evaluate_source(samples, probabilities):
+    xeb_batches = []
+    tvd_batches = []
+    for batch_index in range(BATCHES):
+        batch = samples[batch_index * BATCH_SIZE:(batch_index + 1) * BATCH_SIZE]
+        counts = {}
+        p_sum = 0.0
+        for outcome in batch:
+            p_sum += probabilities[outcome]
+            counts[outcome] = counts.get(outcome, 0) + 1
+        # Linear XEB: 2**n * mean_x[p_ideal(x)] - 1.
+        xeb_batches.append(DIMENSION * p_sum / BATCH_SIZE - 1.0)
+        # Plug-in empirical TVD over the complete 2**n outcome space.
+        # This is a finite-sample, upward-biased estimator; CI describes
+        # between-batch variability and does not remove that bias.
+        overlap = math.fsum(min(count / BATCH_SIZE, probabilities[x])
+                            for x, count in counts.items())
+        tvd_batches.append(1.0 - overlap)
+    return {
+        "linear_xeb": mean_ci(xeb_batches),
+        "empirical_tvd_plugin": mean_ci(tvd_batches),
+        "batch_count": BATCHES,
+        "batch_size": BATCH_SIZE,
+        "sample_count": SAMPLE_COUNT,
+        "tvd_bias_note": "Plug-in empirical TVD is upward biased at finite sample size; CI is between-batch t interval, not bias correction."
+    }
+
+
+def compare(sampler, attacker):
+    # Batch-aligned independent runs: paired differences by replicate index.
+    xeb_delta = [a - b for a, b in zip(sampler["xeb_batches"], attacker["xeb_batches"])]
+    tvd_delta = [b - a for a, b in zip(sampler["tvd_batches"], attacker["tvd_batches"])]
+    return {"sampler_minus_attacker_xeb": mean_ci(xeb_delta),
+            "attacker_minus_sampler_tvd": mean_ci(tvd_delta)}
+
+
+def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: str):
+    probabilities, probability_bytes = read_probabilities(probability_path)
+    all_samples = {}
+    per_source = {}
+    internal = {}
+    for source in SOURCES:
+        path = Path(sample_paths[source])
+        samples = read_samples(path)
+        all_samples[source] = samples
+        result = evaluate_source(samples, probabilities)
+        # Keep batch values internally for paired confidence intervals.
+        xb, tb = [], []
+        for i in range(BATCHES):
+            batch = samples[i * BATCH_SIZE:(i + 1) * BATCH_SIZE]
+            xb.append(DIMENSION * math.fsum(probabilities[x] for x in batch) / BATCH_SIZE - 1.0)
+            counts = {}
+            for x in batch:
+                counts[x] = counts.get(x, 0) + 1
+            overlap = math.fsum(min(c / BATCH_SIZE, probabilities[x]) for x, c in counts.items())
+            tb.append(1.0 - overlap)
+        internal[source] = {"xeb_batches": xb, "tvd_batches": tb}
+        per_source[source] = result
+    comparisons = {
+        "sampler_vs_uniform": compare(internal["iqp_sampler"], internal["uniform_attacker"]),
+        "sampler_vs_mps": compare(internal["iqp_sampler"], internal["mps_attacker"])
+    }
+    separated = all(
+        comparisons[name]["sampler_minus_attacker_xeb"]["ci95"][0] > 0.0
+        and comparisons[name]["attacker_minus_sampler_tvd"]["ci95"][0] > 0.0
+        for name in comparisons
+    )
+    return {
+        "schema": "heavenzfire.iqp-xeb-tvd-receipt/1",
+        "protocol": "iqp-vortex-xeb-tvd-n20/1.0.0",
+        "n": N,
+        "dimension": DIMENSION,
+        "contract_sha256": contract_sha256,
+        "probability_vector": {
+            "format": "little-endian-float64",
+            "byte_length": len(probability_bytes),
+            "sha256": "sha256:" + hashlib.sha256(probability_bytes).hexdigest(),
+            "normalization_sum": math.fsum(probabilities)
+        },
+        "sample_inputs": {
+            source: {"file": Path(sample_paths[source]).name,
+                     "sha256": sha256_file(Path(sample_paths[source])),
+                     "sample_count": SAMPLE_COUNT}
+            for source in SOURCES
+        },
+        "estimators": {
+            "linear_xeb": "2**n * mean_i[p_ideal(x_i)] - 1; higher is better",
+            "tvd": "0.5 * sum_x |q_hat(x)-p_ideal(x)|, evaluated as 1-sum_x min(q_hat(x),p_ideal(x)); lower is better",
+            "confidence_interval": "95% Student-t interval over 20 batch estimates (df=19; t*=2.093024054); batch size 50,000"
+        },
+        "per_source": per_source,
+        "comparisons": comparisons,
+        "comparison_gate": "PASS" if separated else "ABSTAIN",
+        "verdict": "PASS" if separated else "ABSTAIN",
+        "verdict_reason": (
+            "Sampler beats both declared attackers on XEB and TVD with positive lower 95% paired batch-CI bounds."
+            if separated else
+            "No performance conclusion: at least one comparison CI does not establish sampler superiority on both metrics."
+        )
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--probabilities", required=True)
+    parser.add_argument("--contract-sha256", required=True)
+    parser.add_argument("--iqp-samples", required=True)
+    parser.add_argument("--uniform-samples", required=True)
+    parser.add_argument("--mps-samples", required=True)
+    parser.add_argument("--receipt", required=True)
+    args = parser.parse_args()
+    paths = {
+        "iqp_sampler": args.iqp_samples,
+        "uniform_attacker": args.uniform_samples,
+        "mps_attacker": args.mps_samples
+    }
+    receipt = evaluate_files(Path(args.probabilities), paths, args.contract_sha256)
+    Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
+                                  encoding="utf-8")
+    print(json.dumps({"verdict": receipt["verdict"],
+                      "comparison_gate": receipt["comparison_gate"],
+                      "n": N, "sample_count_per_source": SAMPLE_COUNT}, sort_keys=True))
+    if receipt["verdict"] != "PASS":
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()
