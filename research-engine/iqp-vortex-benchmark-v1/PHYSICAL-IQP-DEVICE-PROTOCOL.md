@@ -31,6 +31,30 @@ Only conclusion 3 permits a carefully scoped advantage statement. Otherwise repo
 
 ## 3. Stage gates and size/noise selection
 
+### Structural warning: frozen Vortex is deliberately sparse
+
+A direct derivation from the frozen topology gives the following Vortex edge counts and edge densities (not device measurements):
+
+| n | Vortex edges m | rho_E = m / choose(n,2) | Mean degree 2m/n |
+|---:|---:|---:|---:|
+| 20 | 18 | 0.094737 | 1.800 |
+| 30 | 27 | 0.062069 | 1.800 |
+| 40 | 35 | 0.044872 | 1.750 |
+| 50 | 44 | 0.035918 | 1.760 |
+
+The material edges form one cycle over the material-label vertices. Each complete eight-vertex block adds one separate oscillation dimer between labels 3 and 6; incomplete-block 3/6 vertices are isolated. The resulting graph has treewidth at most 2. This topology is an unusually favorable MPS/tensor-network target. The observed exact n=20 MPS result is consistent with this structural fact. Increasing n on this same Vortex graph does not, by itself, create a credible hardness claim.
+
+**Physical candidate priority:** screen all frozen graph controls at each n. The Vortex circuit is the correctness/control baseline. The Uniform-topology control is the first candidate to test for higher treewidth; it is not assumed harder until independent treewidth estimates and actual MPS/TN/Pauli-path runs demonstrate it. The Structured-graph control remains a matched structural control.
+
+### New-contract density exploration (not a Build 1 mutation)
+
+If all frozen controls remain easy, create a separate experiment-contract version and test random/high-treewidth two-body graphs with mean degree targets `dbar = 3, 4, 6, 8`, i.e. `rho_E = dbar/(n-1)`, at n=30,40,50. This corresponds to a density sweep without changing the frozen Build 1 hashes. Run the full classical attack matrix first. These are candidate sweep points, not a claimed optimum. Higher density raises ZZ gate count and routing/noise cost; the useful region is the lowest density where at least two independent classical attack families complete to their frozen cap without reaching the quality target while the calibrated physical circuit retains the XEB quality threshold.
+
+### Noise sweet-spot rule
+
+Use the backend's timestamped calibration snapshot as the primary noise point and sensitivity multipliers `0.0, 0.25, 0.5, 1.0`. The candidate is viable only when the *measured-calibration* simulation predicts the frozen absolute XEB gate can still be met after compilation, and actual hardware later confirms it. Do not select a density/noise point based solely on ideal simulation. Select the lowest-density candidate that passes the classical hardness screen and the measured-noise quality gate; if no point satisfies both, report no viable device window rather than weakening thresholds.
+
+
 ### Stage A — classical hardness screen (no QPU)
 
 Run the frozen circuits at n={20,30,40,50} against:
