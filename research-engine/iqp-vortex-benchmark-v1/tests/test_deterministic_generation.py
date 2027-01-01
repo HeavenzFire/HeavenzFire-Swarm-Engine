@@ -93,6 +93,20 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
             with self.assertRaises(TypeError):
                 gen.jcs_bytes({"phase": 1.0})
 
+    def test_receipt_requires_executed_nonempty_test_suite(self):
+        passing = ver.parse_test_result(0, "Ran 12 tests in 0.1s\n\nOK\n")
+        self.assertEqual(passing["status"], "PASS")
+        self.assertEqual(passing["test_count"], 12)
+        empty = ver.parse_test_result(0, "OK\n")
+        self.assertEqual(empty["status"], "ABSTAIN")
+        failed = ver.parse_test_result(1, "Ran 12 tests in 0.1s\n\nFAILED (failures=1)\n")
+        self.assertEqual(failed["status"], "FAIL")
+
+    def test_receipt_test_output_is_hashed(self):
+        a = ver.parse_test_result(0, "Ran 1 test in 0.0s\n\nOK\n")
+        b = ver.parse_test_result(0, "Ran 1 test in 0.1s\n\nOK\n")
+        self.assertNotEqual(a["output_sha256"], b["output_sha256"])
+
 
 if __name__ == "__main__":
     unittest.main()
