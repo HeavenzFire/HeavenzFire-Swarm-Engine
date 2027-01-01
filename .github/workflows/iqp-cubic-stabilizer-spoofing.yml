@@ -23,10 +23,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: iqp-cubic-mps-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   independent-attacker-receipt:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
@@ -60,7 +64,7 @@ jobs:
             --ci-receipt /tmp/ci-receipt.json
       - name: Assert execution evidence does not promote benchmark verdict
         run: |
-          python -c "import json; r=json.load(open('/tmp/ci-receipt.json')); assert r['contract_matrix']=='PASS' and r['attacker_receipt_integrity']=='PASS' and r['benchmark_verdict']=='ABSTAIN' and r['summary']['mps_execution']['mps_attempts_executed'] > 0"
+          python -c "import json; r=json.load(open('/tmp/ci-receipt.json')); assert r['contract_matrix']=='PASS' and r['attacker_receipt_integrity']=='PASS' and r['benchmark_verdict']=='ABSTAIN' and r['summary']['mps_execution']['mps_attempts_executed'] > 0 and r['summary']['mps_execution']['sizes_verified'] == 3"
       - name: Upload candidate, raw MPS samples and independently verified receipts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
