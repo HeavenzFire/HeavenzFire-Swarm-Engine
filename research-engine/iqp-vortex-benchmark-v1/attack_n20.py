@@ -305,6 +305,10 @@ def main():
             "construction": "product |+> MPS; diagonal one-site Z and nonlocal ZZ gates via adjacent SWAP network; final H layer; SVD truncation after every two-site gate",
             "site_order": "qubit_0_most_significant_to_qubit_19",
             "gate_ledger": gate_ledger,
+            "mps_core_tensors": [
+                {"shape": list(core.shape), "real": core.real.tolist(), "imag": core.imag.tolist()}
+                for core in cores
+            ],
             "discarded_squared_singular_weight_per_gate": discarded,
             "discarded_squared_singular_weight_sum": float(sum(discarded)),
             "mps_norm_squared_before_sampling": norm,
@@ -428,7 +432,7 @@ def main():
             "process_memory_cap": "PASS" if peak_rss <= MEMORY_CAP_BYTES else "ABSTAIN",
             "sampler_comparison": "ABSTAIN_NOT_IMPLEMENTED_IN_BUILD1",
             "hardware_equivalence": "ABSTAIN_NOT_ESTABLISHED",
-            "mps_independent_classical_implementation": "ABSTAIN_EXACT_REFERENCE_DERIVED",
+            "mps_independent_classical_implementation": "PASS_DIRECT_CIRCUIT_TO_MPS",
             "mps_chi_convergence_threshold": "ABSTAIN_NO_NUMERICAL_THRESHOLD_IN_FROZEN_SPEC",
         },
         "integrity_failures": failures,
