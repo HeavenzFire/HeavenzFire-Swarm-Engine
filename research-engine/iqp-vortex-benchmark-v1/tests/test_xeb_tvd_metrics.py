@@ -96,6 +96,64 @@ class XebTvdMetricTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 xeb.read_contract(path)
 
+    def _valid_manifest(self):
+        sources = {}
+        seed = 1
+        for source in xeb.SOURCES:
+            replicates = []
+            for index in range(xeb.BATCHES):
+                replicates.append({
+                    "seed_u64": seed,
+                    "receipt_file": f"{source}-{index}.receipt.json",
+                    "receipt_sha256": "sha256:" + "a" * 64,
+                    "sample_count": xeb.BATCH_SIZE,
+                    "samples_file": f"{source}-{index}.samples.txt",
+                    "samples_sha256": "sha256:" + "b" * 64
+                })
+                seed += 1
+            sources[source] = {
+                "algorithm": source,
+                "version": "test/1",
+                "aggregate_samples_file": f"{source}.samples.txt",
+                "aggregate_samples_sha256": "sha256:" + "c" * 64,
+                "replicates": replicates
+            }
+        sources["mps_attacker"]["bond_dimension"] = 64
+        sources["mps_attacker"]["truncation"] = (
+            "left-to-right sequential Schmidt SVD; retain top 64; renormalize after each cut"
+        )
+        return {
+            "schema": "heavenzfire.iqp-xeb-tvd-integration-inputs/1",
+            "protocol": "iqp-vortex-xeb-tvd-n20/1.0.0",
+            "n": 20,
+            "contract_circuit_sha256": "sha256:" + "d" * 64,
+            "replicate_count": 20,
+            "samples_per_replicate": 50000,
+            "sources": sources
+        }
+
+    def test_integration_manifest_requires_all_60_unique_seeds(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "manifest.json"
+            manifest = self._valid_manifest()
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            parsed, raw = xeb.read_run_manifest(path, "sha256:" + "d" * 64)
+            self.assertEqual(len(parsed["sources"]["iqp_sampler"]["replicates"]), 20)
+            self.assertTrue(raw)
+
+    def test_integration_manifest_rejects_duplicate_seed(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "manifest.json"
+            manifest = self._valid_manifest()
+            manifest["sources"]["uniform_attacker"]["replicates"][0]["seed_u64"] = (
+                manifest["sources"]["iqp_sampler"]["replicates"][0]["seed_u64"]
+            )
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "globally unique"):
+                xeb.read_run_manifest(path, "sha256:" + "d" * 64)
+
     def test_sample_reader_rejects_out_of_range(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "samples.txt"
