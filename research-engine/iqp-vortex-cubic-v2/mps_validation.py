@@ -22,7 +22,10 @@ def _validate(n: int, gates: Iterable[Gate], chi: int) -> list[Gate]:
             raise ValueError("support must be nonempty and unique")
         if any(not isinstance(q, int) or q < 0 or q >= n for q in support):
             raise ValueError("support index out of range")
-        out.append((support, float(theta)))
+        theta = float(theta)
+        if not np.isfinite(theta):
+            raise ValueError("gate angle must be finite")
+        out.append((support, theta))
     return out
 
 def exact_statevector(n: int, gates: Iterable[Gate]) -> np.ndarray:
@@ -50,32 +53,39 @@ def _split_pair(block: np.ndarray, chi: int):
         raise FloatingPointError("non-finite values reached SWAP SVD")
     u, s, vh = _svd(matrix)
     rank = min(chi, len(s))
-    loss = float(np.sum(s[rank:] ** 2))
+    raw_loss = float(np.sum(s[rank:] ** 2))
+    total_weight = float(np.sum(s ** 2))
+    relative_loss = raw_loss / total_weight if total_weight > 0.0 else 0.0
     left = u[:, :rank].reshape(dl, 2, rank)
     right = (s[:rank, None] * vh[:rank]).reshape(rank, 2, dr)
-    return left, right, loss
+    return left, right, raw_loss, relative_loss
 
 def _swap(tensors, order, site, chi):
     block = np.tensordot(tensors[site], tensors[site + 1], axes=([-1], [0]))
     block = block.transpose(0, 2, 1, 3)
-    left, right, loss = _split_pair(block, chi)
+    left, right, raw_loss, relative_loss = _split_pair(block, chi)
     tensors[site], tensors[site + 1] = left, right
     order[site], order[site + 1] = order[site + 1], order[site]
-    return loss
+    return raw_loss, relative_loss
 
 def _route(tensors, order, support, chi):
     selected = sorted(support, key=order.index)
     start = min(order.index(q) for q in selected)
-    swaps, loss, max_bond = 0, 0.0, max((t.shape[2] for t in tensors[:-1]), default=1)
+    swaps, raw_loss, relative_loss, max_relative, max_bond = (
+        0, 0.0, 0.0, 0.0, max((t.shape[2] for t in tensors[:-1]), default=1)
+    )
     for offset, logical in enumerate(selected):
         target = start + offset
         current = order.index(logical)
         while current > target:
-            loss += _swap(tensors, order, current - 1, chi)
+            raw, relative = _swap(tensors, order, current - 1, chi)
+            raw_loss += raw
+            relative_loss += relative
+            max_relative = max(max_relative, relative)
             max_bond = max(max_bond, tensors[current - 1].shape[2])
             swaps += 1
             current -= 1
-    return start, swaps, loss, max_bond
+    return start, swaps, raw_loss, relative_loss, max_relative, max_bond
 
 def _apply_local(tensors, start, width, theta, chi):
     block = tensors[start]
@@ -89,13 +99,21 @@ def _apply_local(tensors, start, width, theta, chi):
     remainder = np.ascontiguousarray(shaped).reshape(dl * 2, -1)
     if not np.isfinite(remainder).all():
         raise FloatingPointError("non-finite values reached gate SVD")
-    left_dim, replacement, loss = dl, [], 0.0
+    left_dim, replacement = dl, []
+    raw_loss_sum = relative_loss_sum = max_relative_loss = 0.0
+    truncation_count = 0
     for index in range(width - 1):
         if not np.isfinite(remainder).all():
             raise FloatingPointError("non-finite values reached gate SVD")
         u, s, vh = _svd(remainder)
         rank = min(chi, len(s))
-        loss += float(np.sum(s[rank:] ** 2))
+        raw_loss = float(np.sum(s[rank:] ** 2))
+        total_weight = float(np.sum(s ** 2))
+        relative_loss = raw_loss / total_weight if total_weight > 0.0 else 0.0
+        raw_loss_sum += raw_loss
+        relative_loss_sum += relative_loss
+        max_relative_loss = max(max_relative_loss, relative_loss)
+        truncation_count += 1
         replacement.append(u[:, :rank].reshape(left_dim, 2, rank))
         remainder = s[:rank, None] * vh[:rank]
         left_dim = rank
@@ -103,7 +121,7 @@ def _apply_local(tensors, start, width, theta, chi):
             remainder = remainder.reshape(left_dim * 2, -1)
     replacement.append(remainder.reshape(left_dim, 2, dr))
     tensors[start:start + width] = replacement
-    return loss
+    return raw_loss_sum, relative_loss_sum, max_relative_loss, truncation_count
 
 def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
                     logical_order: Sequence[int] | None = None,
@@ -113,13 +131,26 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
     if len(order) != n or sorted(order) != list(range(n)):
         raise ValueError("logical_order must be a permutation of range(n)")
     tensors = [np.ones((1, 2, 1), dtype=np.complex128) / np.sqrt(2.0) for _ in range(n)]
-    swaps, discarded, max_bond = 0, 0.0, 1
+    swaps = truncation_count = 0
+    raw_discarded_sum = relative_discarded_sum = max_relative_discarded = 0.0
+    max_bond = 1
     for support, theta in gates:
-        start, count, loss, route_bond = _route(tensors, order, support, chi)
+        start, count, raw, relative, max_rel, route_bond = _route(
+            tensors, order, support, chi
+        )
         swaps += count
-        discarded += loss
+        truncation_count += count  # every adjacent SWAP performs one SVD truncation
+        raw_discarded_sum += raw
+        relative_discarded_sum += relative
+        max_relative_discarded = max(max_relative_discarded, max_rel)
         max_bond = max(max_bond, route_bond)
-        discarded += _apply_local(tensors, start, len(support), theta, chi)
+        raw, relative, max_rel, count = _apply_local(
+            tensors, start, len(support), theta, chi
+        )
+        raw_discarded_sum += raw
+        relative_discarded_sum += relative
+        max_relative_discarded = max(max_relative_discarded, max_rel)
+        truncation_count += count
         max_bond = max(max_bond, max((t.shape[2] for t in tensors[:-1]), default=1))
     h = np.array([[1.0, 1.0], [1.0, -1.0]], dtype=np.complex128) / np.sqrt(2.0)
     tensors = [np.einsum("ab,lbr->lar", h, t) for t in tensors]
@@ -129,21 +160,33 @@ def mps_statevector(n: int, gates: Iterable[Gate], chi: int,
     state = state.reshape((2,) * n)
     state = np.transpose(state, axes=[order.index(q) for q in range(n)])
     vector = state.reshape(-1)
-    norm = np.linalg.norm(vector)
-    if not np.isfinite(norm) or norm == 0:
+    norm_before_normalization = float(np.linalg.norm(vector))
+    if not np.isfinite(norm_before_normalization) or norm_before_normalization == 0:
         raise FloatingPointError("invalid MPS norm")
-    vector = vector / norm
-    metrics = {"max_bond": int(max_bond), "swap_count": int(swaps),
-               "discarded_weight_sum": float(discarded),
-               "norm_before_normalization": float(norm)}
+    vector = vector / norm_before_normalization
+    metrics = {
+        "max_bond": int(max_bond),
+        "swap_count": int(swaps),
+        "truncation_count": int(truncation_count),
+        "raw_discarded_squared_weight_sum": float(raw_discarded_sum),
+        "relative_discarded_weight_sum": float(relative_discarded_sum),
+        "max_relative_discarded_weight": float(max_relative_discarded),
+        "norm_before_normalization": norm_before_normalization,
+        "pre_normalization_norm_deviation": abs(norm_before_normalization - 1.0),
+    }
     return (vector, metrics) if return_metrics else vector
 
 def compare_to_exact(n: int, gates: Iterable[Gate], chi: int,
                      logical_order: Sequence[int] | None = None):
     gates = list(gates)
     exact = exact_statevector(n, gates)
-    approx = mps_statevector(n, gates, chi, logical_order)
-    return {"state_fidelity": float(abs(np.vdot(exact, approx)) ** 2),
-            "max_abs_amplitude_error": float(np.max(np.abs(exact - approx))),
-            "exact_norm": float(np.linalg.norm(exact)),
-            "mps_norm": float(np.linalg.norm(approx))}
+    approx, meta = mps_statevector(
+        n, gates, chi, logical_order, return_metrics=True
+    )
+    return {
+        "state_fidelity": float(abs(np.vdot(exact, approx)) ** 2),
+        "max_abs_amplitude_error": float(np.max(np.abs(exact - approx))),
+        "exact_norm": float(np.linalg.norm(exact)),
+        "mps_norm": float(np.linalg.norm(approx)),
+        **meta,
+    }
