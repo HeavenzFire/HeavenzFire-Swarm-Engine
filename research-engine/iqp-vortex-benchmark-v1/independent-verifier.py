@@ -357,8 +357,11 @@ def execute_required_tests():
     match = re.search(r"Ran (\d+) tests?", output)
     count = int(match.group(1)) if match else None
     status = "PASS" if result.returncode == 0 and count is not None else "FAIL"
+    if status != "PASS":
+        print(output[-12000:], file=sys.stderr)
     return {"status": status, "return_code": result.returncode, "test_count": count,
             "command": command, "output_sha256": digest(output.encode("utf-8")),
+            "output_tail": output[-12000:],
             "reason": None if status == "PASS" else "Test process failed or unittest summary was missing."}
 
 
