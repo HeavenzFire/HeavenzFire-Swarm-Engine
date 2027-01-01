@@ -109,6 +109,11 @@ def main():
 
     # Independent direct amplitude construction feeds the protocol's declared TT-SVD MPS.
     amplitudes=attacker.exact_statevector(contract)
+    amplitude_probabilities=np.square(np.abs(amplitudes),dtype=np.float64)
+    if amplitude_probabilities.shape != probabilities.shape or not np.allclose(
+        amplitude_probabilities, probabilities, rtol=0.0, atol=5e-10
+    ):
+        raise ArithmeticError("independent MPS amplitude source disagrees with exact sampler probability vector")
     mps_cores,discarded=tt_svd_renormalized(amplitudes,64)
     mps_norm=float(np.vdot(attacker.reconstruct_mps(mps_cores),
                            attacker.reconstruct_mps(mps_cores)).real)
@@ -150,7 +155,12 @@ def main():
         "provenance":{
             "sampler_source_commit":"70aeb4bd4c9595e3e7a9d1a513ccd110032a4ff7",
             "mps_reference_commit":"7e1b18d5fd4277ae595f08c8db8259f21f96989c",
-            "generator_commit":os.environ.get("GITHUB_SHA","unknown")
+            "generator_commit":os.environ.get("GITHUB_SHA","unknown"),
+            "stream_generator_sha256":digest(Path(__file__).read_bytes()),
+            "sampler_source_sha256":digest((src/"sampler_exact.py").read_bytes()),
+            "sampler_reference_sha256":digest((src/"iqp-circuit.py").read_bytes()),
+            "mps_reference_sha256":digest((src/"attack_n20.py").read_bytes()),
+            "generator_source_sha256":digest((src/"vortex-generator.py").read_bytes())
         }
     }
     (out/"run-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n",encoding="utf-8")
