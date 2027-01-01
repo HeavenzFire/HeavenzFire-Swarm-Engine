@@ -149,5 +149,13 @@ class IntegrationReceiptTests(unittest.TestCase):
         self.assertIn("ABSTAIN", protocol)
         self.assertIn("NOT RUN", protocol)
 
+    def test_access_research_documents_public_compute_disclosure(self):
+        root = Path(__file__).resolve().parents[1]
+        access = (root / "QUANTUM-ACCESS-ROUTES-2027-01-01.md").read_text(encoding="utf-8")
+        self.assertIn("10 QPU minutes per 28-day", access)
+        self.assertIn("qBitTensor Labs", access)
+        self.assertIn("anonymized", access)
+        self.assertIn("No account created", access)
+
 if __name__ == "__main__":
     unittest.main()
