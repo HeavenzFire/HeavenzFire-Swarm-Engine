@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from mps_validation import compare_to_exact, exact_statevector, mps_statevector
+from benchmark_mps import make_terms
 
 
 class GateByGateMPSTests(unittest.TestCase):
@@ -74,6 +75,13 @@ class GateByGateMPSTests(unittest.TestCase):
                     self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
                     self.assertAlmostEqual(metrics["norm_before_normalization"], 1.0, places=10)
 
+    def test_benchmark_seed_streams_are_deterministic_and_distinct(self):
+        first = make_terms(8, 1 / 3, "replication-a")
+        repeated = make_terms(8, 1 / 3, "replication-a")
+        independent = make_terms(8, 1 / 3, "replication-b")
+        self.assertEqual(first, repeated)
+        self.assertNotEqual(first, independent)
+
     def test_truncation_diagnostics_are_finite_and_bounded_per_step(self):
         _, metrics = mps_statevector(
             8, [((0, 3, 7), 0.43), ((1, 5), -0.27)], chi=2,
@@ -86,6 +94,21 @@ class GateByGateMPSTests(unittest.TestCase):
         self.assertLessEqual(metrics["max_relative_discarded_weight"], 1.0 + 1e-12)
         self.assertTrue(np.isfinite(metrics["norm_before_normalization"]))
         self.assertTrue(np.isfinite(metrics["pre_normalization_norm_deviation"]))
+
+
+    def test_deliberately_lossy_fixture_exposes_pre_normalization_norm_drift(self):
+        gates = [
+            ((0, 1, 2), 1.137),
+            ((0, 1, 3), -0.913),
+            ((0, 2, 4), 0.771),
+            ((1, 3, 5), -1.219),
+        ]
+        _, metrics = mps_statevector(6, gates, chi=1, return_metrics=True)
+        self.assertGreater(metrics["truncation_count"], 0)
+        self.assertGreater(metrics["raw_discarded_squared_weight_sum"], 1e-8)
+        self.assertLess(metrics["norm_before_normalization"], 1.0 - 1e-8)
+        self.assertGreater(metrics["pre_normalization_norm_deviation"], 1e-8)
+
 
 
 if __name__ == "__main__":
