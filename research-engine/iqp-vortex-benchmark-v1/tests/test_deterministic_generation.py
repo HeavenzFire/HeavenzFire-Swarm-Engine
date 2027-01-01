@@ -25,7 +25,8 @@ class DeterministicQuadraticContractTests(unittest.TestCase):
 
     def test_small_edge_classes(self):
         c4 = gen.build_contract(4)
-        self.assertEqual(c4["edge_classes"]["material_cycle"], [[0, 1], [0, 2], [1, 2]])
+        self.assertEqual(c4["edge_classes"]["material_cycle"],
+                         [[0, 1], [0, 3], [1, 2], [2, 3]])
         self.assertEqual(c4["edge_classes"]["oscillation_pairs"], [])
         c8 = gen.build_contract(8)
         self.assertEqual(c8["edge_classes"]["oscillation_pairs"], [[6, 7]])
