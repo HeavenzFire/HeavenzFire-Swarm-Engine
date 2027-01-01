@@ -75,6 +75,12 @@ class AttackerScreenTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"predicate mismatch against candidate"):
             verify.verify_receipt(bad,self.bundle)
 
+    def test_verifier_rejects_integer_zero_for_boolean_predicate(self):
+        bad=json.loads(json.dumps(self.receipt))
+        bad["circuits"][0]["arms"]["stabilizer"]["applicability"]["predicate_proven"]=0
+        with self.assertRaisesRegex(ValueError,"field types invalid"):
+            verify.verify_receipt(bad,self.bundle)
+
     def test_verifier_rejects_receipt_circuit_hash_mismatch(self):
         bad=json.loads(json.dumps(self.receipt));bad["circuits"][0]["circuit_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"circuit hash does not match"):
