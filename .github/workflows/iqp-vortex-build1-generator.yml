@@ -1,5 +1,6 @@
 name: IQP Vortex Build 1 deterministic generator verification
 # XEB/TVD branch also runs the complete unit suite through the independent receipt gate.
+# Integration manifest validation is covered by the XEB/TVD unit suite.
 
 on:
   push:
