@@ -41,7 +41,7 @@ export function createReceipt(payload, previousReceiptHash = null) {
   if (previousReceiptHash !== null && !/^[a-f0-9]{64}$/i.test(previousReceiptHash)) {
     throw new TypeError("previousReceiptHash must be a SHA-256 hex digest or null");
   }
-  const receipt = { ...payload, previous_receipt_hash: previousReceiptHash, receipt_hash: null };
+  const receipt = { ...payload, previous_receipt_hash: previousReceiptHash };
   receipt.receipt_hash = hashJson(receipt);
   return receipt;
 }
@@ -72,6 +72,7 @@ export function verifyReceiptChain(receipts) {
       if (ids.has(receipt.experiment_id)) result.errors.push("duplicate experiment_id");
       ids.add(receipt.experiment_id);
     }
+    if (result.errors.length) result.valid = false;
     results.push({ index, experiment_id: receipt?.experiment_id ?? null, ...result });
     if (result.valid) previous = receipt.receipt_hash;
     else previous = null;
