@@ -52,12 +52,24 @@ export function reviewSchemaValid(value) {
     typeof value.reason === 'string' && value.reason.trim().length > 0;
 }
 
-export function reviewDecisionMatchesObjective(review, candidateAScore, candidateBScore) {
-  if (!reviewSchemaValid(review) || !candidateAScore || !candidateBScore) return false;
-  if (candidateAScore.exact === candidateBScore.exact) {
-    return review.winner === 'tie' && review.A_score === review.B_score;
+export function objectiveReviewOutcome(candidateAScore, candidateBScore) {
+  if (!candidateAScore || !candidateBScore ||
+      !Number.isInteger(candidateAScore.fieldMatches) || !Number.isInteger(candidateBScore.fieldMatches) ||
+      !Number.isInteger(candidateAScore.fieldsTotal) || !Number.isInteger(candidateBScore.fieldsTotal) ||
+      candidateAScore.fieldsTotal !== candidateBScore.fieldsTotal) return null;
+  if (candidateAScore.exact !== candidateBScore.exact) return candidateAScore.exact ? 'A' : 'B';
+  if (candidateAScore.fieldMatches !== candidateBScore.fieldMatches) {
+    return candidateAScore.fieldMatches > candidateBScore.fieldMatches ? 'A' : 'B';
   }
-  return review.winner === (candidateAScore.exact ? 'A' : 'B');
+  return 'tie';
+}
+
+export function reviewDecisionMatchesObjective(review, candidateAScore, candidateBScore) {
+  if (!reviewSchemaValid(review)) return false;
+  const expected = objectiveReviewOutcome(candidateAScore, candidateBScore);
+  if (!expected || review.winner !== expected) return false;
+  if (expected === 'tie') return review.A_score === review.B_score;
+  return expected === 'A' ? review.A_score > review.B_score : review.B_score > review.A_score;
 }
 
 export function makeReviewPrompt(taskPrompt, outputA, outputB) {
@@ -192,8 +204,7 @@ async function main() {
       const candidateAScore = objectiveScore(extractJson(peers[0].output), task.expected);
       const candidateBScore = objectiveScore(extractJson(peers[1].output), task.expected);
       const decisionCorrect = reviewDecisionMatchesObjective(parsed, candidateAScore, candidateBScore);
-      const expectedWinner = candidateAScore.exact === candidateBScore.exact
-        ? 'tie' : (candidateAScore.exact ? 'A' : 'B');
+      const expectedWinner = objectiveReviewOutcome(candidateAScore, candidateBScore);
       const review = {
         reviewer: reviewer.id,
         candidateA: peers[0].model,
@@ -232,7 +243,6 @@ async function main() {
         totalDurationNs: result.totalDurationNs
       });
     }
-    void candidateA; void candidateB;
   }
 
   const primary = receipts.filter(r => r.phase === 'primary-inference');
