@@ -8,6 +8,8 @@ on:
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-schema.json"
       - "research-engine/iqp-vortex-benchmark-v1/integration-receipt-validator.py"
       - "research-engine/iqp-vortex-benchmark-v1/tests/test_integration_receipt.py"
+      - "research-engine/iqp-vortex-benchmark-v1/noise-hardware-budget-gate.py"
+      - ".github/workflows/iqp-vortex-noise-hardware-gates.yml"
       - ".github/workflows/iqp-vortex-integration-receipt.yml"
 
 permissions:
