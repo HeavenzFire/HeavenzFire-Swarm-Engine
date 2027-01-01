@@ -15,9 +15,11 @@ A reproducible research system whose numerical claims are independently checked 
 | `tl_engine` | Not implemented | Exact braid conventions and original evaluator source must be pinned first |
 | `benchmark` | Not implemented | HF-STJ/HFI formula definitions and units must be supplied/versioned |
 | `fabric` | Not implemented in this package | Only real inference calls with raw output receipts qualify |
-| `verifier` | Foundational receipt checks and independent graph/treewidth algorithms | Full independent TL numerical verifier remains pending |
+| `verifier` | Separately implemented receipt hashing, Euler recomputation and bounded exhaustive treewidth reference | Independent checks cover fixtures only; full independent TL numerical verifier remains pending |
 
 ## Run tests
+
+The independent verifier lives under `research-engine/verifier` and deliberately recomputes receipt hashes, Euler residuals and small-graph treewidth without calling the corresponding core routines.
 
 The branch CI workflow runs these deterministic checks on pushes to this implementation branch.
 
