@@ -135,6 +135,16 @@ def evaluate(receipt: dict[str, Any] | None, base_dir: str | Path = ".") -> dict
     if isinstance(build1, dict):
         if build1.get("github_run_id") is None or build1.get("github_artifact_id") is None:
             blockers.append("Build1 GitHub run/artifact provenance missing.")
+        provenance = build1.get("provenance")
+        if not isinstance(provenance, list) or not provenance or any(
+            not isinstance(p, dict) or p.get("metadata_verified") is not True
+            or not isinstance(p.get("run_id"), int)
+            or not re.fullmatch(r"[0-9a-f]{40}", str(p.get("head_sha", "")))
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(p.get("artifact_digest", "")))
+            or not isinstance(p.get("artifact_id"), int) or p.get("conclusion") != "success"
+            for p in provenance
+        ):
+            blockers.append("Build1 provenance list is incomplete or lacks verified successful GitHub run/artifact metadata.")
         if not build1.get("artifact_archive_path"):
             blockers.append("Build1 artifact archive not locally available for digest verification.")
 
@@ -154,7 +164,7 @@ def evaluate(receipt: dict[str, Any] | None, base_dir: str | Path = ".") -> dict
         if sampler.get("requirements_verified") is not True or not req_ok:
             blockers.append("Sampler dependency installation/lock verification is not established.")
         _check_subreceipt(sampler.get("n20"), "Sampler n=20", base, blockers, failures,
-                          require_raw=True, require_xeb=True)
+                          require_raw=True, require_xeb=True, require_tvd=True)
 
     arms = receipt.get("arms", {})
     if not isinstance(arms, dict):
@@ -162,9 +172,7 @@ def evaluate(receipt: dict[str, Any] | None, base_dir: str | Path = ".") -> dict
         arms = {}
     for arm in REQUIRED_ARMS:
         _check_subreceipt(arms.get(arm), f"Attacker {arm}", base, blockers, failures,
-                          require_raw=True, require_xeb=True)
-    _check_subreceipt(arms.get("uniform"), "Uniform baseline fixture validation", base,
-                      blockers, failures, require_raw=True, require_tvd=True)
+                          require_raw=True, require_xeb=True, require_tvd=True)
     stabilizer = arms.get("stabilizer")
     if not isinstance(stabilizer, dict) or stabilizer.get("status") != "NOT_APPLICABLE" or stabilizer.get("predicate_proven") is not True or not stabilizer.get("predicate_id"):
         blockers.append("Stabilizer arm must be NOT_APPLICABLE with a proven machine-checkable predicate, or supply an executed receipt.")
