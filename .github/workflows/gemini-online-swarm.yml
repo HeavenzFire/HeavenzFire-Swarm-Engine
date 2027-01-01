@@ -96,14 +96,14 @@ jobs:
         run: node --test UnifiedField/SensoryEngine/sensory-engine.test.cjs
       - id: matrix
         env:
-          MODE: ${{ inputs.mode }}
-          SHARD_COUNT: ${{ inputs.shard_count }}
-          TASKS: ${{ inputs.tasks_per_shard }}
-          PARALLEL: ${{ inputs.max_parallel }}
-          RPM: ${{ inputs.total_rpm }}
-          TPM: ${{ inputs.total_tpm }}
-          RPD: ${{ inputs.total_rpd }}
-          BUDGET: ${{ inputs.budget_usd }}
+          MODE: ${{ inputs.mode || 'canary' }}
+          SHARD_COUNT: ${{ inputs.shard_count || 1 }}
+          TASKS: ${{ inputs.tasks_per_shard || 20 }}
+          PARALLEL: ${{ inputs.max_parallel || 1 }}
+          RPM: ${{ inputs.total_rpm || 0 }}
+          TPM: ${{ inputs.total_tpm || 0 }}
+          RPD: ${{ inputs.total_rpd || 0 }}
+          BUDGET: ${{ inputs.budget_usd || 0 }}
         run: |
           node <<'NODE'
           const mode=process.env.MODE, shards=mode==='canary'?1:Number(process.env.SHARD_COUNT);
