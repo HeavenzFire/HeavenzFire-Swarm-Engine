@@ -8,6 +8,10 @@ on:
       - "research-engine/iqp-vortex-benchmark-v1/**"
       - ".github/workflows/iqp-vortex-xeb-tvd.yml"
 
+concurrency:
+  group: iqp-vortex-xeb-tvd-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
