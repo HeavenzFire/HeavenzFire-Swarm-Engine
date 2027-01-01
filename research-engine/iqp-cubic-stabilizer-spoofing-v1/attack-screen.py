@@ -11,7 +11,7 @@ CHI_MAX = 4096
 WALL_CAP_SECONDS = 3600
 HOST_RAM_CAP_BYTES = 32 * 1024**3
 SAMPLE_TARGET = 10000
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 9
 REQUIRED_ARMS = ("stabilizer", "low_rank_mps", "pauli_path", "spoofing")
 
 def canonical_bytes(value):
@@ -40,6 +40,19 @@ def canonical_bytes(value):
 def digest(value):
     return hashlib.sha256(canonical_bytes(value)).hexdigest()
 
+def summarize_mps_attempts(row):
+    fields=("samples","sample_bits","samples_sha256","sample_seed_sha256","max_bond_dimension",
+        "two_site_svd_count","estimated_svd_flops","estimated_workspace_bytes","process_peak_rss_bytes","sample_file")
+    result=[]
+    for attempt in row.get("attempts",[]):
+        item={"chi":attempt["chi"],"status":attempt["status"]}
+        if attempt["status"]=="EXECUTED":
+            item.update({k:attempt[k] for k in fields if k in attempt})
+        else:
+            item.update({k:attempt[k] for k in ("reason","estimated_svd_flops","estimated_workspace_bytes") if k in attempt})
+        result.append(item)
+    return result
+
 def stabilizer_predicate(circuit):
     """For theta=2*pi*k/9, exp(i theta P) is Clifford only for k=0 mod 9."""
     phases = [term["phase_k"] for term in circuit["cubic_terms"]]
@@ -53,11 +66,13 @@ def stabilizer_predicate(circuit):
                   "at least one phase_k is nonzero; 2*pi*k/9 is not a Clifford pi/4 Pauli rotation",
     }
 
-def build_receipt(bundle, head_sha=None, run_id=None):
+def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
     circuits = bundle.get("circuits", [])
     rows = []
+    mps_rows = {(r['n'], r['density_target_basis_points']): r for r in (mps_receipt or {}).get('circuits', [])}
     for c in circuits:
         pred = stabilizer_predicate(c)
+        mps_row = mps_rows.get((c['n'], c['density_target_basis_points']))
         arms = {
             "stabilizer": {
                 "status": "NOT RUN" if pred["status"] == "APPLICABLE" else "NOT_APPLICABLE",
@@ -65,13 +80,18 @@ def build_receipt(bundle, head_sha=None, run_id=None):
                 "applicability": pred,
                 "attempts": [],
             },
-            "low_rank_mps": {
+            "low_rank_mps": ({
+                "status": mps_row["status"], "algorithm": "routed two-site MPS SVD with final IQP Hadamard readout",
+                "chi_max": CHI_MAX, "implementation_present": True,
+                "sweep_receipt_sha256": mps_receipt["receipt_sha256"],
+                "reference_comparison": mps_row["reference_comparison"],
+                "reference_reason": mps_row["reference_reason"], "attempts": summarize_mps_attempts(mps_row),
+            } if mps_row else {
                 "status": "NOT RUN", "algorithm": "matrix-product-state truncation/sampling",
-                "chi_max": CHI_MAX, "implementation_present": False,
-                "required_evidence": ["pinned source/dependencies", "bond-dimension sweep through chi=4096",
-                    "truncation and discarded-weight report", "raw samples and output hash", "measured resource ledger"],
+                "chi_max": CHI_MAX, "implementation_present": True,
+                "reason": "this density contract was not selected for the current MPS sweep",
                 "attempts": [],
-            },
+            }),
             "pauli_path": {
                 "status": "NOT RUN", "algorithm": "Pauli-path/quasiprobability truncation",
                 "implementation_present": False,
@@ -95,12 +115,19 @@ def build_receipt(bundle, head_sha=None, run_id=None):
                 "xeb": {"status": "UNAVAILABLE", "value": None, "reason": "No independently attested ideal probabilities and retained raw samples."},
                 "tvd": {"status": "UNAVAILABLE", "value": None, "reason": "No retained raw samples and independently validated complete ideal distribution."},
             },
-            "resource_ledger": {
+            "resource_ledger": ({
+                "status": "PARTIAL" if mps_row["status"]=="PASS" else "ABSTAIN", "budget_transfer": False,
+                "attempts": ([{"arm": "low_rank_mps", "status": "MEASURED_SOFTWARE_RUNTIME_AND_RSS",
+                    "sweep_receipt_sha256": mps_receipt["receipt_sha256"]}] if mps_row["status"]=="PASS" else []),
+                "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
+                    "samples_retained": SAMPLE_TARGET, "max_attempts": 9, "mps_chi_max": CHI_MAX},
+                "energy_joules": None, "energy_unavailable_reason": "No physical energy meter; software runtime/RSS exist only for executed chi attempts in the linked MPS receipt.",
+            } if mps_row else {
                 "status": "NOT RUN", "budget_transfer": False, "attempts": [],
                 "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
                     "samples_retained": SAMPLE_TARGET, "max_attempts": MAX_ATTEMPTS, "mps_chi_max": CHI_MAX},
                 "energy_joules": None, "energy_unavailable_reason": "No attacker execution or physical meter evidence.",
-            },
+            }),
         })
     receipt = {
         "schema": "heavenzfire.iqp-cubic-attacker-screen/1",
@@ -120,12 +147,12 @@ def build_receipt(bundle, head_sha=None, run_id=None):
         "ci_integrity": "NOT RUN",
         "benchmark_verdict": "ABSTAIN",
         "abstentions": [
-            "MPS implementation and execution NOT RUN",
+            ("MPS chi sweep attempted for n=30/40/50; per-size execution PASS/ABSTAIN is retained and exact-reference comparison remains ABSTAIN" if mps_receipt else "MPS implementation and execution NOT RUN"),
             "Pauli-path implementation and execution NOT RUN",
             "spoofing adversary execution NOT RUN; only tamper-guard tests are in scope",
             "XEB and TVD unavailable without independent probabilities and raw samples",
             "delta and a retain supplied numeric targets but lack defined observables and acceptance intervals",
-            "No measured per-attempt resource evidence or hardware-equivalence proof",
+            "No physical energy meter or hardware-equivalence proof; software runtime/RSS are linked in the MPS receipt when executed",
         ],
     }
     receipt["receipt_sha256"] = digest({k:v for k,v in receipt.items() if k != "receipt_sha256"})
@@ -156,9 +183,11 @@ def main():
     p.add_argument("--contracts", required=True); p.add_argument("--out", required=True)
     p.add_argument("--head-sha", default=os.environ.get("GITHUB_SHA"))
     p.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
+    p.add_argument("--mps-receipt")
     a=p.parse_args()
     bundle=json.loads(Path(a.contracts).read_text(encoding="utf-8"))
-    receipt=build_receipt(bundle, a.head_sha, a.run_id)
+    mps_receipt=json.loads(Path(a.mps_receipt).read_text(encoding="utf-8")) if a.mps_receipt else None
+    receipt=build_receipt(bundle, a.head_sha, a.run_id, mps_receipt)
     Path(a.out).write_bytes(canonical_bytes(receipt))
     print(json.dumps({"circuits":len(receipt["circuits"]),"benchmark_verdict":receipt["benchmark_verdict"],"receipt_sha256":receipt["receipt_sha256"]}))
 if __name__ == "__main__": main()
