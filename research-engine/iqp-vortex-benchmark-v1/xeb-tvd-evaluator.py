@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 N = 20
@@ -107,15 +108,43 @@ def compare(sampler, attacker):
             "attacker_minus_sampler_tvd": mean_ci(tvd_delta)}
 
 
-def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: str):
+def read_run_manifest(path: Path):
+    raw = path.read_bytes()
+    manifest = json.loads(raw.decode("utf-8"))
+    if not isinstance(manifest, dict) or set(manifest) != set(SOURCES):
+        raise ValueError("run manifest must define exactly the three source names")
+    seen = set()
+    for source in SOURCES:
+        item = manifest[source]
+        if not isinstance(item, dict) or not isinstance(item.get("algorithm"), str) or not item["algorithm"]:
+            raise ValueError(f"{source} must declare a nonempty algorithm")
+        if not isinstance(item.get("version"), str) or not item["version"]:
+            raise ValueError(f"{source} must declare a nonempty implementation version")
+        seeds = item.get("seeds")
+        if not isinstance(seeds, list) or len(seeds) != BATCHES or any(not isinstance(s, str) or not s for s in seeds):
+            raise ValueError(f"{source} must declare {BATCHES} nonempty replicate seeds")
+        if len(set(seeds)) != BATCHES:
+            raise ValueError(f"{source} replicate seeds must be unique")
+        for seed in seeds:
+            if seed in seen:
+                raise ValueError("all 60 source/replicate seeds must be globally unique")
+            seen.add(seed)
+    mps = manifest["mps_attacker"]
+    if mps.get("bond_dimension") != 64 or mps.get("truncation") != "left-to-right sequential Schmidt SVD; retain top 64; renormalize after each cut":
+        raise ValueError("MPS attacker must match frozen chi=64 truncation protocol")
+    return manifest, raw
+
+
+def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: str, manifest_path: Path):
+    if not isinstance(contract_sha256, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", contract_sha256):
+        raise ValueError("contract digest must be sha256:<64 lowercase hex characters>")
+    manifest, manifest_bytes = read_run_manifest(manifest_path)
     probabilities, probability_bytes = read_probabilities(probability_path)
-    all_samples = {}
     per_source = {}
     internal = {}
     for source in SOURCES:
         path = Path(sample_paths[source])
         samples = read_samples(path)
-        all_samples[source] = samples
         result = evaluate_source(samples, probabilities)
         # Keep batch values internally for paired confidence intervals.
         xb, tb = [], []
@@ -144,6 +173,17 @@ def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: 
         "n": N,
         "dimension": DIMENSION,
         "contract_sha256": contract_sha256,
+        "replicate_count_per_source": BATCHES,
+        "sample_count_per_source": SAMPLE_COUNT,
+        "run_manifest": {
+            "file": manifest_path.name,
+            "sha256": "sha256:" + hashlib.sha256(manifest_bytes).hexdigest(),
+            "source_definitions": manifest
+        },
+        "attacker_specification": {
+            "uniform": "independent uniform 20-bit outcomes; PRNG and version recorded in run manifest",
+            "mps": "exact n=20 statevector truncated left-to-right by sequential Schmidt SVD to chi=64; retain top 64 singular values; renormalize after each cut; implementation/backend recorded in run manifest"
+        },
         "probability_vector": {
             "format": "little-endian-float64",
             "byte_length": len(probability_bytes),
@@ -180,6 +220,7 @@ def main():
     parser.add_argument("--iqp-samples", required=True)
     parser.add_argument("--uniform-samples", required=True)
     parser.add_argument("--mps-samples", required=True)
+    parser.add_argument("--run-manifest", required=True)
     parser.add_argument("--receipt", required=True)
     args = parser.parse_args()
     paths = {
@@ -187,7 +228,7 @@ def main():
         "uniform_attacker": args.uniform_samples,
         "mps_attacker": args.mps_samples
     }
-    receipt = evaluate_files(Path(args.probabilities), paths, args.contract_sha256)
+    receipt = evaluate_files(Path(args.probabilities), paths, args.contract_sha256, Path(args.run_manifest))
     Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
     print(json.dumps({"verdict": receipt["verdict"],
