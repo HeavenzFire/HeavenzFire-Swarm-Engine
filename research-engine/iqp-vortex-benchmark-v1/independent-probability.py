@@ -125,11 +125,28 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         raise ValueError("unknown sampler receipt schema")
     if sampler_receipt.get("circuit_sha256") != contract["circuit_sha256"]:
         raise ValueError("sampler receipt circuit identity mismatch")
+    if sampler_receipt.get("n") != n or sampler_receipt.get("bit_order") != contract.get("bit_order"):
+        raise ValueError("sampler receipt size/bit-order mismatch")
+    unsigned_receipt = {key: value for key, value in sampler_receipt.items()
+                        if key not in {"receipt_sha256", "receipt_canonical_bytes"}}
+    canonical_receipt = verifier.canonical(unsigned_receipt)
+    if sampler_receipt.get("receipt_sha256") != sha256(canonical_receipt):
+        raise ValueError("sampler receipt canonical hash mismatch")
+    if sampler_receipt.get("receipt_canonical_bytes") != len(canonical_receipt):
+        raise ValueError("sampler receipt canonical byte length mismatch")
     samples = sampler_receipt.get("samples")
     sample_count = sampler_receipt.get("sample_count")
     if (not isinstance(samples, list) or isinstance(sample_count, bool) or
-            not isinstance(sample_count, int) or len(samples) != sample_count):
+            not isinstance(sample_count, int) or sample_count < 1 or len(samples) != sample_count):
         raise ValueError("sampler sample list/count mismatch")
+    ledger = sampler_receipt.get("resource_ledger")
+    if not isinstance(ledger, dict):
+        raise ValueError("sampler resource ledger missing")
+    if (ledger.get("requested_samples") != sample_count or
+            ledger.get("emitted_samples") != sample_count or
+            ledger.get("retained_samples") != sample_count or
+            ledger.get("rejected_samples") != 0 or ledger.get("attempts") != 1):
+        raise ValueError("sampler resource-ledger counts do not reconcile")
     for sample in samples:
         if not isinstance(sample, str) or len(sample) != n or set(sample) - {"0", "1"}:
             raise ValueError("sample must be an exact-width binary string")
@@ -138,6 +155,9 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         raise ValueError("sampler sample hash mismatch")
 
     probabilities = independent_probabilities(contract)
+    probability_sum = float(np.sum(probabilities, dtype=np.float64))
+    if abs(probability_sum - 1.0) > 5e-10:
+        raise ArithmeticError(f"independent oracle normalization outside tolerance: {probability_sum!r}")
     probability_bytes = np.asarray(probabilities, dtype="<f8").tobytes(order="C")
     probability_hash = sha256(probability_bytes)
     if sampler_receipt.get("probability_vector_sha256") != probability_hash:

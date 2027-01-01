@@ -19,15 +19,24 @@ def make_sample_receipt(contract, samples, probabilities):
     import hashlib
     pbytes = oracle.np.asarray(probabilities, dtype="<f8").tobytes(order="C")
     sbytes = ("\n".join(samples) + "\n").encode("ascii")
-    return {
+    unsigned = {
         "schema": "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
+        "n": contract["n"],
+        "bit_order": contract["bit_order"],
         "circuit_sha256": contract["circuit_sha256"],
         "sample_count": len(samples),
         "samples": samples,
         "samples_sha256": "sha256:" + hashlib.sha256(sbytes).hexdigest(),
         "probability_vector_sha256": "sha256:" + hashlib.sha256(pbytes).hexdigest(),
-        "receipt_sha256": "sha256:test-receipt"
+        "resource_ledger": {
+            "requested_samples": len(samples), "emitted_samples": len(samples),
+            "retained_samples": len(samples), "rejected_samples": 0, "attempts": 1
+        }
     }
+    canonical = oracle.verifier.canonical(unsigned)
+    return {**unsigned,
+            "receipt_sha256": "sha256:" + hashlib.sha256(canonical).hexdigest(),
+            "receipt_canonical_bytes": len(canonical)}
 
 
 class IndependentProbabilityAndXEBTests(unittest.TestCase):
@@ -80,6 +89,41 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sample hash mismatch"):
             oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
 
+
+    def test_tampered_sampler_receipt_hash_fails(self):
+        contract = gen.build_contract(4)
+        probabilities = oracle.independent_probabilities(contract)
+        samples = ["0000"] * oracle.REQUIRED_SAMPLES
+        receipt = make_sample_receipt(contract, samples, probabilities)
+        receipt["sample_count"] += 1
+        with self.assertRaisesRegex(ValueError, "canonical hash mismatch|sample list/count mismatch"):
+            oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
+
+    def test_resource_ledger_must_reconcile(self):
+        contract = gen.build_contract(4)
+        probabilities = oracle.independent_probabilities(contract)
+        samples = ["0000"] * oracle.REQUIRED_SAMPLES
+        receipt = make_sample_receipt(contract, samples, probabilities)
+        receipt["resource_ledger"]["retained_samples"] -= 1
+        unsigned = {k: v for k, v in receipt.items()
+                    if k not in {"receipt_sha256", "receipt_canonical_bytes"}}
+        canonical = oracle.verifier.canonical(unsigned)
+        import hashlib
+        receipt["receipt_sha256"] = "sha256:" + hashlib.sha256(canonical).hexdigest()
+        receipt["receipt_canonical_bytes"] = len(canonical)
+        with self.assertRaisesRegex(ValueError, "resource-ledger counts"):
+            oracle.score_receipt(contract, receipt, bootstrap_resamples=10)
+
+    def test_oracle_source_does_not_import_sampler_or_evaluator(self):
+        import ast
+        tree = ast.parse((ROOT / "independent-probability.py").read_text(encoding="utf-8"))
+        imported = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.append(node.module)
+        self.assertFalse(any("sampler" in name or "iqp_circuit" in name for name in imported))
 
 if __name__ == "__main__":
     unittest.main()
