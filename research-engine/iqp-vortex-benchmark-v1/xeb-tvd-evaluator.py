@@ -135,9 +135,36 @@ def read_run_manifest(path: Path):
     return manifest, raw
 
 
-def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: str, manifest_path: Path):
-    if not isinstance(contract_sha256, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", contract_sha256):
-        raise ValueError("contract digest must be sha256:<64 lowercase hex characters>")
+def canonical_json_bytes(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def read_contract(path: Path):
+    raw = path.read_bytes()
+    bundle = json.loads(raw.decode("utf-8"))
+    if bundle.get("schema") != "heavenzfire.iqp-vortex-build1-bundle/1":
+        raise ValueError("unknown frozen contract bundle schema")
+    circuits = bundle.get("circuits")
+    matches = [item for item in circuits if isinstance(item, dict) and item.get("n") == N]
+    if len(matches) != 1 or matches[0].get("family") != "iqp_quadratic":
+        raise ValueError("contract bundle must contain exactly one quadratic n=20 circuit")
+    circuit = matches[0]
+    unhashed = dict(circuit)
+    claimed = unhashed.pop("circuit_sha256", None)
+    calculated = "sha256:" + hashlib.sha256(canonical_json_bytes(unhashed)).hexdigest()
+    if claimed != calculated:
+        raise ValueError("n=20 circuit identity hash does not verify")
+    return {
+        "file": path.name,
+        "byte_length": len(raw),
+        "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+        "circuit_sha256": claimed
+    }
+
+
+def evaluate_files(probability_path: Path, sample_paths: dict, contract_path: Path, manifest_path: Path):
+    contract = read_contract(contract_path)
     manifest, manifest_bytes = read_run_manifest(manifest_path)
     probabilities, probability_bytes = read_probabilities(probability_path)
     per_source = {}
@@ -172,7 +199,8 @@ def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: 
         "protocol": "iqp-vortex-xeb-tvd-n20/1.0.0",
         "n": N,
         "dimension": DIMENSION,
-        "contract_sha256": contract_sha256,
+        "contract_bundle": contract,
+        "verifier_source_sha256": sha256_file(Path(__file__)),
         "replicate_count_per_source": BATCHES,
         "sample_count_per_source": SAMPLE_COUNT,
         "run_manifest": {
@@ -216,7 +244,7 @@ def evaluate_files(probability_path: Path, sample_paths: dict, contract_sha256: 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--probabilities", required=True)
-    parser.add_argument("--contract-sha256", required=True)
+    parser.add_argument("--contract-file", required=True)
     parser.add_argument("--iqp-samples", required=True)
     parser.add_argument("--uniform-samples", required=True)
     parser.add_argument("--mps-samples", required=True)
@@ -228,7 +256,7 @@ def main():
         "uniform_attacker": args.uniform_samples,
         "mps_attacker": args.mps_samples
     }
-    receipt = evaluate_files(Path(args.probabilities), paths, args.contract_sha256, Path(args.run_manifest))
+    receipt = evaluate_files(Path(args.probabilities), paths, Path(args.contract_file), Path(args.run_manifest))
     Path(args.receipt).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
     print(json.dumps({"verdict": receipt["verdict"],
