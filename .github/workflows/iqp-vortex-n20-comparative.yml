@@ -1,0 +1,34 @@
+name: IQP Vortex n20 sampler vs classical comparison
+on:
+  push:
+    branches:
+      - audit/iqp-vortex-chi-density-mps-20270101
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  comparative-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/iqp-vortex-chi-density-mps-20270101
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned numerical dependency
+        run: python -m pip install numpy==2.2.2
+      - name: Run comparative receipt unit tests
+        run: python -m unittest research-engine.iqp-vortex-benchmark-v1.tests.test_compare_n20_artifacts -v
+      - name: Download pinned sampler and attacker artifacts, verify archive digests, recompute XEB and TVD
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python research-engine/iqp-vortex-benchmark-v1/compare_n20_artifacts.py
+      - name: Upload comparative receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: iqp-vortex-build1-n20-comparative
+          path: artifacts/n20-comparative-receipt.json
+          if-no-files-found: error
