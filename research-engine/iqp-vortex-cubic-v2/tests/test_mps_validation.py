@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from mps_validation import compare_to_exact, exact_statevector, mps_statevector
+from benchmark_mps import make_terms
 
 
 class GateByGateMPSTests(unittest.TestCase):
@@ -73,6 +74,13 @@ class GateByGateMPSTests(unittest.TestCase):
                     self.assertGreaterEqual(metrics["state_fidelity"], 1.0 - 1e-10)
                     self.assertLessEqual(metrics["max_abs_amplitude_error"], 1e-10)
                     self.assertAlmostEqual(metrics["norm_before_normalization"], 1.0, places=10)
+
+    def test_benchmark_seed_streams_are_deterministic_and_distinct(self):
+        first = make_terms(8, 1 / 3, "replication-a")
+        repeated = make_terms(8, 1 / 3, "replication-a")
+        independent = make_terms(8, 1 / 3, "replication-b")
+        self.assertEqual(first, repeated)
+        self.assertNotEqual(first, independent)
 
     def test_truncation_diagnostics_are_finite_and_bounded_per_step(self):
         _, metrics = mps_statevector(
