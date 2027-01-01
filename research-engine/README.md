@@ -19,6 +19,8 @@ A reproducible research system whose numerical claims are independently checked 
 
 ## Run tests
 
+The branch CI workflow runs these deterministic checks on pushes to this implementation branch.
+
 Node.js 20 or later; no third-party dependencies required for the current core tests:
 
 ```sh
