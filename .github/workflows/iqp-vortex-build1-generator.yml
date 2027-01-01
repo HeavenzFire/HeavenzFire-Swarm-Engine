@@ -1,4 +1,4 @@
-name: IQP Vortex Build 1 deterministic generator and exact reference
+name: IQP Vortex Build 1 deterministic generator and exact n20 sampler
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   deterministic-contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -35,13 +35,21 @@ jobs:
           --receipt research-engine/iqp-vortex-benchmark-v1/generator-verification-receipt.json
           --controls research-engine/iqp-vortex-benchmark-v1/control-circuit-contract.json
           --controls-receipt research-engine/iqp-vortex-benchmark-v1/control-verification-receipt.json
+      - name: Generate exact n20 distribution and deterministic samples
+        run: >-
+          python research-engine/iqp-vortex-benchmark-v1/sampler.py
+          --contract research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
+          --seed 20270101
+          --samples 1024
+          --out research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
       - name: Upload exact contracts and receipts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: iqp-vortex-build1-exact-reference-receipts
+          name: iqp-vortex-build1-exact-n20-receipts
           path: |
             research-engine/iqp-vortex-benchmark-v1/circuit-contract.json
             research-engine/iqp-vortex-benchmark-v1/control-circuit-contract.json
             research-engine/iqp-vortex-benchmark-v1/generator-verification-receipt.json
             research-engine/iqp-vortex-benchmark-v1/control-verification-receipt.json
+            research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
           if-no-files-found: error
