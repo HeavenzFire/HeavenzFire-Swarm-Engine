@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-CHI_VALUES = (64, 128, 256)
+CHI_VALUES = (64, 128, 256)  # frozen Build-1 attacker sweep
 N = 20
 SAMPLES = 10_000
 BOOTSTRAPS = 10_000
