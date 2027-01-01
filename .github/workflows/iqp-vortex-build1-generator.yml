@@ -53,6 +53,22 @@ jobs:
           --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json
           --sampler-receipt research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
           --out research-engine/iqp-vortex-benchmark-v1/independent-xeb-receipt.json
+      - name: Run Build-1 MPS chi and ordering matrix with independent XEB scoring
+        shell: bash
+        run: |
+          mkdir -p research-engine/iqp-vortex-benchmark-v1/mps-results
+          for chi in 64 128 256; do
+            for ordering in natural reverse span_local_opt; do
+              receipt="research-engine/iqp-vortex-benchmark-v1/mps-results/mps-chi${chi}-${ordering}.json"
+              xeb="research-engine/iqp-vortex-benchmark-v1/mps-results/xeb-chi${chi}-${ordering}.json"
+              python research-engine/iqp-vortex-benchmark-v1/classical-attackers/mps-attacker.py \
+                --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json \
+                --chi "${chi}" --ordering "${ordering}" --seed 20270101 --samples 10000 --out "${receipt}"
+              python research-engine/iqp-vortex-benchmark-v1/independent-probability.py \
+                --contract research-engine/iqp-vortex-benchmark-v1/n20-circuit-contract.json \
+                --sampler-receipt "${receipt}" --out "${xeb}" --allow-nonpass
+            done
+          done
       - name: Upload exact contracts and receipts
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
@@ -65,4 +81,5 @@ jobs:
             research-engine/iqp-vortex-benchmark-v1/control-verification-receipt.json
             research-engine/iqp-vortex-benchmark-v1/exact-sampler-receipt.json
             research-engine/iqp-vortex-benchmark-v1/independent-xeb-receipt.json
+            research-engine/iqp-vortex-benchmark-v1/mps-results/*.json
           if-no-files-found: error

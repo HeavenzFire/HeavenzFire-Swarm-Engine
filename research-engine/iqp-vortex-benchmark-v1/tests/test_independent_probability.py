@@ -152,6 +152,7 @@ class IndependentProbabilityAndXEBTests(unittest.TestCase):
         samples = [format(int(index), "04b") for index in indices]
         receipt = make_sample_receipt(contract, samples, uniform)
         receipt["sampler_kind"] = "mps_approximation"
+        receipt["schema"] = "heavenzfire.iqp-vortex-mps-sampler-receipt/1"
         import hashlib
         distribution_hash = "sha256:" + hashlib.sha256(uniform.astype("<f8").tobytes()).hexdigest()
         receipt["probability_vector_sha256"] = distribution_hash

@@ -127,7 +127,10 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
     n = contract["n"]
     if not isinstance(sampler_receipt, dict):
         raise ValueError("sampler receipt must be an object")
-    if sampler_receipt.get("schema") != "heavenzfire.iqp-vortex-exact-sampler-receipt/1":
+    if sampler_receipt.get("schema") not in {
+        "heavenzfire.iqp-vortex-exact-sampler-receipt/1",
+        "heavenzfire.iqp-vortex-mps-sampler-receipt/1"
+    }:
         raise ValueError("unknown sampler receipt schema")
     if sampler_receipt.get("circuit_sha256") != contract["circuit_sha256"]:
         raise ValueError("sampler receipt circuit identity mismatch")
@@ -204,6 +207,10 @@ def score_receipt(contract, sampler_receipt, bootstrap_resamples=BOOTSTRAP_RESAM
         "sampler_receipt_sha256": sampler_receipt.get("receipt_sha256"),
         "sampler_kind": sampler_kind,
         "sampling_distribution_sha256": sampling_distribution_hash,
+        "sampling_distribution_hash_status": (
+            "matched_independent_oracle" if sampler_kind == "exact_statevector"
+            else "sampler_receipt_only_not_independently_reconstructed"
+        ),
         "independent_oracle_algorithm": "spin-mask-phase+2d-walsh-hadamard/1",
         "independent_probability_vector_sha256": probability_hash,
         "sample_count": sample_count,
