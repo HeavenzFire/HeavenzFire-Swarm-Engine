@@ -115,12 +115,19 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
                 "xeb": {"status": "UNAVAILABLE", "value": None, "reason": "No independently attested ideal probabilities and retained raw samples."},
                 "tvd": {"status": "UNAVAILABLE", "value": None, "reason": "No retained raw samples and independently validated complete ideal distribution."},
             },
-            "resource_ledger": {
+            "resource_ledger": ({
+                "status": "PARTIAL", "budget_transfer": False,
+                "attempts": [{"arm": "low_rank_mps", "status": "MEASURED_SOFTWARE_RUNTIME_AND_RSS",
+                    "sweep_receipt_sha256": mps_receipt["receipt_sha256"]}],
+                "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
+                    "samples_retained": SAMPLE_TARGET, "max_attempts": MAX_ATTEMPTS, "mps_chi_max": CHI_MAX},
+                "energy_joules": None, "energy_unavailable_reason": "No physical energy meter; software runtime/RSS are in the linked MPS receipt.",
+            } if mps_row else {
                 "status": "NOT RUN", "budget_transfer": False, "attempts": [],
                 "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
                     "samples_retained": SAMPLE_TARGET, "max_attempts": MAX_ATTEMPTS, "mps_chi_max": CHI_MAX},
                 "energy_joules": None, "energy_unavailable_reason": "No attacker execution or physical meter evidence.",
-            },
+            }),
         })
     receipt = {
         "schema": "heavenzfire.iqp-cubic-attacker-screen/1",
