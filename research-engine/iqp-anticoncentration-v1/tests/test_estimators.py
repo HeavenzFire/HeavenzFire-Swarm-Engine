@@ -240,6 +240,11 @@ class DefinitionAndReceiptTests(unittest.TestCase):
         contract = json.loads((ROOT / "contract.json").read_text(encoding="utf-8"))
         self.assertIsNone(contract["a_1_10_definition"])
         self.assertEqual(contract["a_1_10_status"], "BLOCKED_DEFINITION_REQUIRED")
+        self.assertIsNone(contract["delta_definition"])
+        self.assertEqual(contract["delta_status"], "BLOCKED_DEFINITION_REQUIRED")
+        self.assertEqual(contract["gate_separation"]["a_1_10"], "ABSTAIN_DEFINITION_REQUIRED")
+        self.assertEqual(contract["gate_separation"]["delta"], "ABSTAIN_DEFINITION_REQUIRED")
+        self.assertEqual(contract["gate_separation"]["anticoncentration_A2_measurement"], "NOT_RUN")
         self.assertEqual(contract["primary_sizes"], [30, 40, 50])
 
 
