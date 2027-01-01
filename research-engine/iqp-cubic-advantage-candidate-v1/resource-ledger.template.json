@@ -1,0 +1,31 @@
+{
+  "schema": "heavenzfire.iqp.tensor-network-resource-ledger.v1",
+  "status": "NOT RUN",
+  "execution_authorized": false,
+  "budget_transfer": false,
+  "wall_time_cap_seconds": 3600,
+  "host_ram_cap_bytes": 34359738368,
+  "accelerator_cap": 1,
+  "mps_chi_ceiling": 4096,
+  "attempts": [],
+  "measurements": {
+    "wall_seconds": null,
+    "cpu_seconds": null,
+    "peak_host_ram_bytes": null,
+    "accelerator_seconds": null,
+    "peak_accelerator_bytes": null,
+    "energy_joules": null,
+    "samples_requested": null,
+    "samples_emitted": null,
+    "samples_retained": null,
+    "fidelity": null,
+    "linear_xeb": null,
+    "tvd": null,
+    "anticoncentration_a2": null
+  },
+  "unavailable_reasons": {
+    "execution": "No candidate-specific phase adapter or execution authorization; attacker NOT RUN.",
+    "oracle": "Independent ideal-probability oracle not supplied.",
+    "energy": "No validated energy meter reading."
+  }
+}
