@@ -27,7 +27,7 @@ The primal graph joins two vertices when they occur together in at least one cub
 
 ## Anticoncentration estimator
 
-For a supplied normalized ideal probability vector p over all 2^n outcomes, compute the collision moment A2 = 2^n * sum_x p(x)^2. For IID samples, the unbiased collision estimator is 2^n * [2 C(N_collisions,2) / (N(N-1))], where N_collisions counts unordered equal-output pairs. This estimator is only valid when sample provenance and independence are established. At n=30/40/50 full-vector evaluation is not presumed feasible. Missing independently validated probabilities or valid IID sample streams means UNAVAILABLE/ABSTAIN. The target 2.000 is recorded; no tolerance or confidence gate is invented here.
+For a supplied normalized ideal probability vector p over all 2^n outcomes, compute the collision moment A2 = 2^n * sum_x p(x)^2. For N retained IID samples, let K = sum_x C(N_x,2) be the total number of unordered equal-output sample pairs, where N_x is the multiplicity of outcome x. The unbiased collision estimator is A2_hat = 2^n * 2K / (N(N-1)). This estimator is only valid when sample provenance and independence are established. At n=30/40/50 full-vector evaluation is not presumed feasible. Missing independently validated probabilities or valid IID sample streams means UNAVAILABLE/ABSTAIN. The target 2.000 is recorded; no tolerance or confidence gate is invented here.
 
 ## Required classical screening
 

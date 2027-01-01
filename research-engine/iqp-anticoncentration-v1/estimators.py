@@ -162,11 +162,25 @@ def evaluate_receipt(receipt: dict | None) -> dict:
     if receipt is None:
         return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
                 "verdict": "NOT RUN", "blockers": ["No measurement receipt supplied."],
-                "failures": []}
+                "failures": [],
+                "gate_verdicts": {
+                    "a_1_10": "ABSTAIN",
+                    "delta": "ABSTAIN",
+                    "anticoncentration_A2_measurement": "NOT RUN",
+                    "anticoncentration_A2_target_acceptance": "ABSTAIN",
+                    "mps_chi4096": "NOT RUN"
+                }}
     if not isinstance(receipt, dict) or receipt.get("schema") != "heavenzfire.iqp.anticoncentration-receipt.v1":
         return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
                 "verdict": "FAIL", "blockers": [],
-                "failures": ["Invalid receipt schema."]}
+                "failures": ["Invalid receipt schema."],
+                "gate_verdicts": {
+                    "a_1_10": "ABSTAIN",
+                    "delta": "ABSTAIN",
+                    "anticoncentration_A2_measurement": "UNVERIFIABLE",
+                    "anticoncentration_A2_target_acceptance": "ABSTAIN",
+                    "mps_chi4096": "UNVERIFIABLE"
+                }}
 
     graph = receipt.get("graph", {})
     if not isinstance(graph, dict):
@@ -228,6 +242,32 @@ def evaluate_receipt(receipt: dict | None) -> dict:
         blockers.append("Independent verifier identity/hash missing.")
 
     verdict = "FAIL" if failures else ("ABSTAIN" if blockers else "PASS")
+    anti = metrics.get("anticoncentration") if isinstance(metrics, dict) else None
+    iid_hash_valid = _is_sha256_hex(metrics.get("iid_provenance_sha256")) if isinstance(metrics, dict) else False
+    anti_record_valid = (
+        isinstance(anti, dict) and anti.get("measured") is True
+        and isinstance(anti.get("value"), (int, float)) and not isinstance(anti.get("value"), bool)
+        and math.isfinite(float(anti.get("value")))
+        and isinstance(anti.get("sample_count"), int) and not isinstance(anti.get("sample_count"), bool)
+        and anti.get("sample_count", 0) >= 2 and iid_hash_valid
+    )
+    anti_measurement_status = (
+        "NOT RUN" if not isinstance(anti, dict) or anti.get("measured") is not True
+        else ("RECORDED_UNVERIFIED" if anti_record_valid else "ABSTAIN")
+    )
+    mps_record = receipt.get("mps_screening", {})
+    mps_status = (
+        "NOT RUN" if not isinstance(mps_record, dict) or mps_record.get("measured") is not True
+        else ("FAIL" if any("MPS reached" in item for item in failures) else "ABSTAIN")
+    )
+    gate_verdicts = {
+        "a_1_10": "ABSTAIN",
+        "delta": "ABSTAIN",
+        "anticoncentration_A2_measurement": anti_measurement_status,
+        "anticoncentration_A2_target_acceptance": "ABSTAIN",
+        "mps_chi4096": mps_status
+    }
     return {"schema": "heavenzfire.iqp.anticoncentration-verdict.v1",
             "verdict": verdict, "blockers": blockers, "failures": failures,
-            "interpretation": "Benchmark-gate verdict only; not a quantum-advantage claim."}
+            "gate_verdicts": gate_verdicts,
+            "interpretation": "Independent gate statuses are reported separately; overall verdict is not a quantum-advantage claim."}
