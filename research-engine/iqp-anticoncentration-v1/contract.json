@@ -24,14 +24,14 @@
   "a_1_10_definition": null,
   "a_1_10_status": "BLOCKED_DEFINITION_REQUIRED",
   "delta_semantics": "BLOCKED_DEFINITION_REQUIRED",
-  "mps_chi4096_threshold_semantics": "screening ceiling chi=4096; run the required MPS sweep including chi=4096 under equal budgets. If MPS reaches the frozen sampler XEB quality gate (point estimate >0.01 and 95% CI lower endpoint >0.01) at or below the ceiling, the declared hardness screen fails. Missing execution or incomplete resource evidence is NOT RUN/ABSTAIN.",
+  "mps_chi4096_threshold_semantics": "screening ceiling chi=4096; run the required MPS sweep including chi=4096 under equal budgets. If a competitive MPS arm reaches the preregistered target quality at or below this cap, the declared hardness screen fails. The Build2 target-quality metric/acceptance definition is not specified in the frozen contract, so this gate remains ABSTAIN until frozen; missing execution or incomplete resource evidence is NOT RUN/ABSTAIN.",
   "receipt_policy": "PASS only when every graph, metric, MPS, provenance and independent-verifier gate is measured and valid; otherwise ABSTAIN",
   "scope": {
     "provider_signup": false,
     "spend": false,
     "publication": false,
     "external_contact": false,
-    "merge": false,
+    "merge": "PR #11 only after all required CI checks are green",
     "main_write": false,
     "incident_757b2b9_touched": false
   },
