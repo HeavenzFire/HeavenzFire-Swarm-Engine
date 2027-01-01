@@ -120,7 +120,7 @@ def build_receipt(bundle, head_sha=None, run_id=None, mps_receipt=None):
                 "attempts": [{"arm": "low_rank_mps", "status": "MEASURED_SOFTWARE_RUNTIME_AND_RSS",
                     "sweep_receipt_sha256": mps_receipt["receipt_sha256"]}],
                 "caps": {"wall_seconds": WALL_CAP_SECONDS, "host_ram_bytes": HOST_RAM_CAP_BYTES,
-                    "samples_retained": SAMPLE_TARGET, "max_attempts": MAX_ATTEMPTS, "mps_chi_max": CHI_MAX},
+                    "samples_retained": SAMPLE_TARGET, "max_attempts": 9, "mps_chi_max": CHI_MAX},
                 "energy_joules": None, "energy_unavailable_reason": "No physical energy meter; software runtime/RSS are in the linked MPS receipt.",
             } if mps_row else {
                 "status": "NOT RUN", "budget_transfer": False, "attempts": [],
