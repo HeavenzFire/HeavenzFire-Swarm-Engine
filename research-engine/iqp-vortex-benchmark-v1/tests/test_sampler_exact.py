@@ -11,7 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sampler_exact import exact_probabilities, sample_exact, verify_contract_identity
+from sampler_exact import (exact_probabilities, sample_exact, select_n20_contract,\n                           verify_contract_identity)
 
 GENERATOR_SPEC = importlib.util.spec_from_file_location(
     "frozen_vortex_generator", ROOT / "vortex-generator.py"
@@ -42,6 +42,12 @@ class ExactSamplerN20Tests(unittest.TestCase):
         self.assertTrue(all(0 <= value < (1 << 20) for value in first["samples"]))
         self.assertTrue(first["probability_vector_sha256"].startswith("sha256:"))
         self.assertTrue(first["receipt_sha256"].startswith("sha256:"))
+
+    def test_generator_bundle_selects_unique_n20_contract(self):
+        bundle = generator.generate_bundle()
+        selected = select_n20_contract(bundle)
+        self.assertEqual(selected["n"], 20)
+        verify_contract_identity(selected)
 
     def test_stale_hash_mutation_is_rejected(self):
         changed = copy.deepcopy(self.contract)
