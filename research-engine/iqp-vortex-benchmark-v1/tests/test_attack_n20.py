@@ -27,6 +27,17 @@ class N20AttackTests(unittest.TestCase):
         self.assertTrue(np.all(probabilities >= 0))
         self.assertAlmostEqual(float(probabilities.sum()), 1.0, places=9)
 
+    def test_direct_iqp_mps_matches_exact_n4_reference(self):
+        contract = generator.build_contract(4)
+        exact = attack.exact_statevector(contract)
+        cores, ledger = attack.simulate_iqp_mps(contract, chi=16)
+        approximate = attack.reconstruct_mps(cores)
+        norm = float(np.vdot(approximate, approximate).real)
+        fidelity = float(abs(np.vdot(exact, approximate)) ** 2 / norm)
+        self.assertGreater(fidelity, 1.0 - 1e-10)
+        self.assertTrue(all(row["discarded_squared_singular_weight"] >= 0
+                            for row in ledger))
+
     def test_tt_svd_product_state_reconstructs_and_samples(self):
         state = np.ones(1 << 20, dtype=np.complex128) / np.sqrt(1 << 20)
         cores, discarded = attack.tt_svd(state, chi=4)
