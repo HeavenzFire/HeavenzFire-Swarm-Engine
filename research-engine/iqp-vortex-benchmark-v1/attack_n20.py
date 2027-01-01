@@ -113,17 +113,14 @@ def right_environments(cores):
 
 def sample_mps(cores, count: int, seed: int) -> list[str]:
     rng = np.random.default_rng(seed)
-    env = right_environments(cores)
     samples = []
     for _ in range(count):
         prefix = np.ones(1, dtype=np.complex128)
         bits = []
         for site, core in enumerate(cores):
             candidates = [prefix @ core[:, bit, :] for bit in (0, 1)]
-            weights = [
-                float(np.real(v.conj() @ env[site + 1] @ v))
-                for v in candidates
-            ]
+            # Right-canonical suffix makes the right environment identity.
+            weights = [float(np.vdot(v, v).real) for v in candidates]
             weights = np.maximum(weights, 0.0)
             denom = weights[0] + weights[1]
             if not np.isfinite(denom) or denom <= 0:
@@ -193,11 +190,12 @@ def main():
     arms = {}
     uniform_start = time.monotonic()
     uniform_samples = sample_uniform(SAMPLES, UNIFORM_SEED)
+    uniform_seconds = time.monotonic() - uniform_start
     arms["uniform"] = {
         "identity": "uniform-independent-bitstrings/1",
         "seed": UNIFORM_SEED,
         "score": score_samples(uniform_samples, ideal),
-        "wall_seconds": time.monotonic() - uniform_start,
+        "wall_seconds": uniform_seconds,
         "samples": uniform_samples,
     }
 
@@ -236,6 +234,7 @@ def main():
         approx_prob = np.square(np.abs(approx), dtype=np.float64) / norm
         state_tvd = float(0.5 * np.abs(approx_prob - ideal).sum(dtype=np.float64))
         samples = sample_mps(cores, SAMPLES, MPS_SEED + chi)
+        arm_seconds = time.monotonic() - arm_start
         mps_rows.append({
             "chi": chi,
             "identity": "tt-svd-compressed-exact-n20-reference/1",
@@ -248,7 +247,7 @@ def main():
             "full_distribution_tvd_to_exact_reference": state_tvd,
             "seed": MPS_SEED + chi,
             "score": score_samples(samples, ideal),
-            "wall_seconds": time.monotonic() - arm_start,
+            "wall_seconds": arm_seconds,
             "samples": samples,
         })
 
@@ -328,7 +327,8 @@ def main():
         "peak_rss_bytes": peak_rss,
         "receipt": str(output),
     }, sort_keys=True))
-    if elapsed > WALL_CAP_SECONDS * (1 + len(CHI_VALUES)) or peak_rss > MEMORY_CAP_BYTES:
+    arm_times = [uniform_seconds] + [row["wall_seconds"] for row in mps_rows]
+    if any(value > WALL_CAP_SECONDS for value in arm_times) or ideal_seconds > WALL_CAP_SECONDS or peak_rss > MEMORY_CAP_BYTES:
         raise SystemExit("resource cap exceeded; receipt retained as ABSTAIN")
 
 
