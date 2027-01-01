@@ -47,3 +47,11 @@ The current strongest immediate individual QPU route found is IBM Quantum Open P
 The physical protocol explicitly treats n=20 as a calibration-only point because the separate MPS audit reports an exact low-bond reconstruction there. The frozen n={20,30,40,50} sizes and three graph controls remain unchanged. A new density sweep would require a new experiment contract. The current 10,000-sample frozen engineering screen is kept distinct from the separate XEB/TVD evaluator's 1,000,000-sample / 20-replicate protocol; they must not be silently combined.
 
 **No account was created, no free credits claimed, no provider contacted, no QPU job submitted, no publication made, and no spend incurred.** The physical ledger remains NOT RUN and the integration verdict remains ABSTAIN.
+
+## Independent XEB execution update
+
+Build 1 CI run `53105120084` completed successfully on `feat/iqp-vortex-build1-generator-20270101`, HEAD `ce88552956e7f449630e8cb6f26a718a95a89517`. Its workflow generated 10,000 exact-classical n=20 samples and independently scored them against probability-vector SHA-256 `82f401575b27c3c73740726187e0da0c46aa5354a692296ec558ab7c4ce2118e`. The independent XEB receipt reports point `13.778193179911515`, 95% lower endpoint `13.301990611148172`, and PASS for the frozen absolute XEB engineering threshold. The workflow reports 59 tests PASS, 9 sizes verified, and 27 controls verified.
+
+This does not fill the physical-device or comparative-advantage subreceipts. The separate n=20 MPS attack run `53103833947` reports XEB points 14.12773385 / 13.99500333 / 14.43847418 for chi 64/128/256, maximum bond dimension 16, zero discarded squared singular weight, state fidelity approximately 1, and full-distribution TVD 3.907364130561024e-15. The n=20 circuit is therefore classically reproducible by the tested MPS implementation. These are offline classical results, not hardware results.
+
+The independent 1,000,000-sample / 20-replicate XEB/TVD publication protocol remains NOT RUN. The integration receipt remains ABSTAIN because no physical QPU samples, uniform/MPS/TN/Pauli full comparative receipts, matched resource ledger, or Build 2 raw inputs are present.
