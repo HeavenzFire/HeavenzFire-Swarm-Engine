@@ -65,8 +65,24 @@ def _check_subreceipt(item: Any, label: str, base: Path, blockers: list[str],
         blockers.append(f"{label}: independent verification not established.")
         ok = False
     if require_raw:
-        ok &= _file_evidence(base, item.get("raw_samples_path"), item.get("raw_samples_sha256"),
-                             f"{label} raw samples", blockers, failures)
+        if item.get("raw_samples_path"):
+            ok &= _file_evidence(base, item.get("raw_samples_path"), item.get("raw_samples_sha256"),
+                                 f"{label} raw samples", blockers, failures)
+        else:
+            provenance = item.get("provenance")
+            raw_member = item.get("raw_samples_artifact_member")
+            raw_hash = item.get("raw_samples_sha256")
+            verified = item.get("artifact_digest_verified") is True and isinstance(raw_member, str) and bool(raw_member) and isinstance(raw_hash, str) and re.fullmatch(r"[0-9a-f]{64}", raw_hash) and isinstance(provenance, list) and any(
+                isinstance(p, dict) and p.get("metadata_verified") is True
+                and p.get("artifact_digest_verified") is True
+                and p.get("conclusion") == "success"
+                and isinstance(p.get("artifact_id"), int)
+                and re.fullmatch(r"sha256:[0-9a-f]{64}", str(p.get("artifact_digest", "")))
+                for p in provenance
+            )
+            if not verified:
+                blockers.append(f"{label}: raw samples are not locally hashed or bound to a rehashed successful GitHub artifact.")
+                ok = False
     if require_xeb:
         point, lower = item.get("xeb_point"), item.get("xeb_ci95_lower")
         if item.get("xeb_oracle_independent") is not True or not isinstance(point, (int, float)) or isinstance(point, bool) or not isinstance(lower, (int, float)) or isinstance(lower, bool):
@@ -145,8 +161,8 @@ def evaluate(receipt: dict[str, Any] | None, base_dir: str | Path = ".") -> dict
             for p in provenance
         ):
             blockers.append("Build1 provenance list is incomplete or lacks verified successful GitHub run/artifact metadata.")
-        if not build1.get("artifact_archive_path"):
-            blockers.append("Build1 artifact archive not locally available for digest verification.")
+        if build1.get("artifact_digest_verified") is not True:
+            blockers.append("Build1 artifact archive digest has not been independently rehashed against GitHub metadata.")
 
     sampler = receipt.get("sampler")
     if not isinstance(sampler, dict):
@@ -163,7 +179,27 @@ def evaluate(receipt: dict[str, Any] | None, base_dir: str | Path = ".") -> dict
                 req_ok = False
         if sampler.get("requirements_verified") is not True or not req_ok:
             blockers.append("Sampler dependency installation/lock verification is not established.")
-        _check_subreceipt(sampler.get("n20"), "Sampler n=20", base, blockers, failures,
+        if (not isinstance(sampler.get("source_commit"), str)
+            or not re.fullmatch(r"[0-9a-f]{40}", sampler.get("source_commit", ""))
+            or not isinstance(sampler.get("source_parent"), str)
+            or not re.fullmatch(r"[0-9a-f]{40}", sampler.get("source_parent", ""))
+            or not isinstance(sampler.get("github_run_id"), int)
+            or not isinstance(sampler.get("github_artifact_id"), int)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(sampler.get("artifact_digest", "")))
+            or sampler.get("artifact_digest_verified") is not True):
+            blockers.append("Sampler branch/run/artifact provenance is incomplete or its archive digest was not rehashed.")
+        n20 = sampler.get("n20")
+        if isinstance(n20, dict):
+            provenance = n20.get("provenance")
+            if not isinstance(provenance, list) or not any(
+                isinstance(p, dict) and p.get("run_id") == sampler.get("github_run_id")
+                and p.get("head_sha") == sampler.get("source_commit")
+                and p.get("artifact_id") == sampler.get("github_artifact_id")
+                and p.get("artifact_digest") == sampler.get("artifact_digest")
+                and p.get("metadata_verified") is True and p.get("artifact_digest_verified") is True
+                and p.get("conclusion") == "success" for p in provenance):
+                blockers.append("Sampler subreceipt provenance does not bind the exact audited run, commit and rehashed artifact.")
+        _check_subreceipt(n20, "Sampler n=20", base, blockers, failures,
                           require_raw=True, require_xeb=True, require_tvd=True)
 
     arms = receipt.get("arms", {})
