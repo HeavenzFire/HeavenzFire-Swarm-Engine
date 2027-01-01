@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - "audit/iqp-cubic-stabilizer-spoofing-*"
+      - "fix/iqp-cubic-stabilizer-spoofing-*"
     paths:
       - "research-engine/iqp-cubic-advantage-candidate-v1/**"
       - "research-engine/iqp-cubic-stabilizer-spoofing-v1/**"
