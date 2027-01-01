@@ -81,5 +81,46 @@ class IntegrationReceiptTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "ABSTAIN")
         self.assertTrue(any("Build 2 MPS" in x for x in result["blockers"]))
 
+    def test_rehashed_artifact_member_satisfies_raw_sample_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt_bytes = b'{"sampler":"n20"}\\n'
+            Path(tmp, "receipt.json").write_bytes(receipt_bytes)
+            item = {
+                "status": "PASS", "receipt_path": "receipt.json",
+                "receipt_sha256": __import__("hashlib").sha256(receipt_bytes).hexdigest(),
+                "independent_verification": True,
+                "raw_samples_artifact_member": "exact-sampler-receipt.json:samples",
+                "raw_samples_sha256": "b" * 64,
+                "artifact_digest_verified": True,
+                "provenance": [{
+                    "run_id": 53103419515, "head_sha": "a" * 40,
+                    "conclusion": "success", "artifact_id": 18386709487,
+                    "artifact_digest": "sha256:" + "c" * 64,
+                    "metadata_verified": True, "artifact_digest_verified": True
+                }]
+            }
+            blockers, failures = [], []
+            ok = validator._check_subreceipt(item, "sampler", Path(tmp), blockers, failures, require_raw=True)
+            self.assertTrue(ok)
+            self.assertFalse(any("raw samples" in x for x in blockers))
+            self.assertFalse(failures)
+
+    def test_artifact_member_without_rehashed_provenance_abstains(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt_bytes = b'{"sampler":"n20"}\\n'
+            Path(tmp, "receipt.json").write_bytes(receipt_bytes)
+            item = {
+                "status": "PASS", "receipt_path": "receipt.json",
+                "receipt_sha256": __import__("hashlib").sha256(receipt_bytes).hexdigest(),
+                "independent_verification": True,
+                "raw_samples_artifact_member": "exact-sampler-receipt.json:samples",
+                "raw_samples_sha256": "b" * 64,
+                "artifact_digest_verified": False, "provenance": []
+            }
+            blockers, failures = [], []
+            ok = validator._check_subreceipt(item, "sampler", Path(tmp), blockers, failures, require_raw=True)
+            self.assertFalse(ok)
+            self.assertTrue(any("raw samples" in x for x in blockers))
+
 if __name__ == "__main__":
     unittest.main()
