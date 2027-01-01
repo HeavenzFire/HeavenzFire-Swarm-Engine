@@ -1,0 +1,76 @@
+{
+  "schema": "heavenzfire.iqp.ibm-openquantum-resource-ledger.v1",
+  "package_id": "iqp-vortex-ibm-openquantum/0.1.0-draft",
+  "status": "NOT RUN",
+  "currency": "USD",
+  "authorized_spend_usd": 0,
+  "measured_spend_usd": null,
+  "measured_spend_reason": "No provider account, quote, or job was used.",
+  "incident_757b2b9_touched": false,
+  "arms": [
+    {
+      "arm_id": "offline-dry-run",
+      "provider": "local",
+      "execution_kind": "manifest_validation_only",
+      "status": "NOT RUN",
+      "attempts": []
+    },
+    {
+      "arm_id": "local-simulator",
+      "provider": "local",
+      "execution_kind": "classical_simulation_not_qpu",
+      "status": "NOT RUN",
+      "real_qpu_execution": false,
+      "attempts": []
+    },
+    {
+      "arm_id": "ibm-open-plan-heron",
+      "provider": "IBM Quantum",
+      "backend_candidate": "ibm_kingston",
+      "plan_candidate": "Open Plan",
+      "rolling_28d_qpu_seconds_ceiling": 600,
+      "authorized_qpu_seconds": 0,
+      "status": "NOT RUN",
+      "attempts": []
+    },
+    {
+      "arm_id": "open-quantum-public",
+      "provider": "Open Quantum Public Compute",
+      "data_disclosure_accepted": false,
+      "authorized_credit_usd": 0,
+      "status": "NOT RUN",
+      "attempts": []
+    },
+    {
+      "arm_id": "mps-chi4096",
+      "provider": "local-classical-attacker",
+      "chi_threshold": 4096,
+      "status": "NOT RUN",
+      "attempts": []
+    }
+  ],
+  "required_attempt_fields": [
+    "attempt_id",
+    "status",
+    "started_at_utc",
+    "ended_at_utc",
+    "wall_seconds",
+    "cpu_seconds",
+    "peak_ram_bytes",
+    "accelerator_seconds",
+    "qpu_seconds",
+    "shots_requested",
+    "shots_returned",
+    "backend_id",
+    "backend_version",
+    "calibration_snapshot_sha256",
+    "circuit_sha256",
+    "compiled_circuit_sha256",
+    "raw_result_sha256",
+    "provider_job_id",
+    "quoted_cost_usd",
+    "actual_cost_usd",
+    "failure_or_cancellation_reason"
+  ],
+  "null_policy": "Null means unavailable with a reason; zero means measured zero; NOT RUN means no execution. Never substitute one for another."
+}
