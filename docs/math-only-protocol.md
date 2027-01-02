@@ -29,13 +29,13 @@ Empty sets are {}. Members are comma-separated at top-level; nested
     set         = "{", [ expression, { ",", expression } ], "}" ;
     expression  = atom, { operator, atom | grouped } ;
     grouped     = "(", expression, ")" | "[", expression, "]" |
-                  "<", expression, ">" ;
+                  ;
     atom        = identifier | number ;
     identifier  = letter, { letter | digit | "_" } ;
     number      = digit, { digit | "." } ;
     operator    = "in" | "=" | "!=" | "<" | "<=" | ">" | ">=" |
                   "+" | "-" | "*" | "/" | "^" | "->" | "&" | "|" |
-                  "and" | "or" | "not" | ":=" ;
+                  "and" | "or" | "not" | ":=" | "=>" ;
 
 Whitespace is insignificant. No prose, quoted strings, comments, markdown
 fences, or unrecognized tokens are permitted. Identifiers are symbols, not
