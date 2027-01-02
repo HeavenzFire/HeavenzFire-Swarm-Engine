@@ -15,7 +15,7 @@ def invariant_tokens(value:Any)->set[str]:
     result=set()
     for raw in TOKEN_RE.findall(str(value)):
         token=_canon(raw)
-        if token in ALLOWED or token in OPERATORS or re.fullmatch(r"\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?",token):result.add(token)
+        if token in ALLOWED or token in OPERATORS or token[:1].isdigit():result.add(token)
     return result
 def classify(output:str,expected:dict)->str:
     text=(output or "").strip()
