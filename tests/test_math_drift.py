@@ -2,7 +2,7 @@ import json,sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from math_drift import classify,drift_score,evaluate,verify_receipts
-EXPECTED={"Psi":"0.7","chi":"0.2","Q":"3","L":"D-A","S":"-Tr(rho log rho)"}
+EXPECTED={"Psi":"0.7","chi":"0.2","Q":3,"L":"D-A","S":"-Tr(rho log rho)"}
 class MathDriftTests(unittest.TestCase):
  def test_exact_math_signature_zero(self):self.assertEqual(drift_score(EXPECTED,"Ψ=0.7; χ=0.2; Q=3; L=D-A; S=-Tr(ρlogρ)")["drift"],0.0)
  def test_word_aliases_preserve_signature(self):self.assertLess(drift_score(EXPECTED,"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace rho log rho")["drift"],0.35)
@@ -33,4 +33,13 @@ class MathDriftTests(unittest.TestCase):
   self.assertEqual(len(receipts),96)
   self.assertTrue(report["receipt_chain_valid"])
   self.assertTrue(verify_receipts(receipts))
+
+ def test_q_must_be_integer(self):
+  row={"task_id":"a","arm":"math","expected":{**EXPECTED,"Q":"3"},"output":"Ψ=0.7"}
+  with self.assertRaisesRegex(ValueError,"Q_must_be_integer"):evaluate([row])
+ def test_paired_contract_is_constant(self):
+  altered={**EXPECTED,"chi":"0.9"}
+  rows=[{"task_id":"a","arm":"math","expected":EXPECTED,"output":"Ψ=0.7"},
+        {"task_id":"a","arm":"words","expected":altered,"output":"psi 0.7"}]
+  with self.assertRaisesRegex(ValueError,"expected_contract_mismatch"):evaluate(rows)
 if __name__=="__main__":unittest.main()
