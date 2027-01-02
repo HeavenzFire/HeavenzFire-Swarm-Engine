@@ -80,3 +80,21 @@ def test_workflow_security_contract():
     assert "curl --proto '=https' --tlsv1.2 -fsSLo" in workflow
     assert workflow.count("persist-credentials: false") == 2
     assert "fix/security-audit-20270102" in workflow
+
+def test_reusable_shard_workflow_validates_inputs_and_uses_minimal_shell_bootstrap():
+    workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" /
+                "ollama-swarm-shard.yml").read_text()
+    assert '[[ "$HF_LOGICAL_RUN_ID" =~ ^run-[0-9]{1,20}$ ]]' in workflow
+    assert '[[ "$HF_WAVE" =~ ^(144|1000|10000)$ ]]' in workflow
+    assert "curl -fsSL https://ollama.com/install.sh | sh" not in workflow
+    assert "curl --proto '=https' --tlsv1.2 -fsSLo" in workflow
+
+
+def test_large_swarm_workflow_scopes_write_permission_to_publish_jobs():
+    workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" /
+                "ollama-10k-swarm.yml").read_text()
+    assert "permissions:\n  contents: read" in workflow
+    assert "permissions:\n  contents: write" not in workflow
+    for job in ("wave144:", "wave1000:", "wave10000:", "publish-network-evidence:"):
+        assert job in workflow
+    assert "resume_run_id_invalid" in workflow
