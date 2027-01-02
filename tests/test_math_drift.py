@@ -21,4 +21,16 @@ class MathDriftTests(unittest.TestCase):
  def test_duplicate_arm_rejected(self):
   row={"task_id":"a","arm":"math","expected":EXPECTED,"output":"Ψ=0.7"}
   with self.assertRaisesRegex(ValueError,"duplicate_task_arm"):evaluate([row,row])
+
+ def test_48_paired_instances_and_96_receipts(self):
+  rows=[]
+  for i in range(48):
+   rows.append({"task_id":f"instance-{i:02d}","arm":"math","expected":EXPECTED,"output":"Ψ=0.7; χ=0.2; Q=3; L=D-A; S=-Tr(ρlogρ)"})
+   rows.append({"task_id":f"instance-{i:02d}","arm":"words","expected":EXPECTED,"output":"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace rho log rho"})
+  report,receipts=evaluate(rows)
+  self.assertEqual(report["paired_tasks"],48)
+  self.assertEqual(report["unpaired_tasks"],0)
+  self.assertEqual(len(receipts),96)
+  self.assertTrue(report["receipt_chain_valid"])
+  self.assertTrue(verify_receipts(receipts))
 if __name__=="__main__":unittest.main()
