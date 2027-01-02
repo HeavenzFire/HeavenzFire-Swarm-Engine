@@ -1,0 +1,39 @@
+name: math-only-protocol
+on:
+  push:
+    branches: [feat/math-only-protocol-20270102]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: math-only-protocol
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: MOP/1 unit and repository tests
+        run: python -m unittest discover -s tests -v
+      - name: Synthetic fixture receipt
+        run: |
+          python - <<'PY'
+          import json, sys
+          sys.path.insert(0, "experiments")
+          from math_only_protocol import classify_output
+          n = 0
+          with open("receipts/math-only-protocol-fixtures.jsonl", encoding="utf-8") as f:
+              for line in f:
+                  row = json.loads(line)
+                  actual = classify_output(row["output"])
+                  assert actual == row["expected"], (row["case"], actual, row["expected"])
+                  n += 1
+          print(json.dumps({"fixture_cases": n, "passed": n, "failed": 0,
+                            "evidence": "synthetic fixtures; not live inference"}))
+          PY
+      - name: Evaluator CLI smoke test
+        run: python tools/math_only_eval.py receipts/math-only-protocol-fixtures.jsonl --model SYNTHETIC-FIXTURE
