@@ -1,17 +1,29 @@
 """Free own inference swarm: Gemma/Qwen/Llama via loopback Ollama only.
 No paid fallback, no API keys, fail closed. Routing by registry priority.
 Transport injectable for 100-gate tests; default urllib to 127.0.0.1:11434.
-Receipts: model, shard, latency_s, chars, chars_per_s, output_sha256, ok.
-Live mode (--live) runs real loopback inference and writes JSONL receipts.
+Live receipts may be appended to the shared hash-chained quota ledger.
 """
-import argparse, hashlib, json, os, threading, time, urllib.request
+import argparse
+import hashlib
+import json
+import os
+import threading
+import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+from quota_ledger import append_swarm_receipt, write_checkpoint
+
+
 @dataclass(frozen=True)
 class Engine:
-    name: str; model: str; priority: int; endpoint: str = "http://127.0.0.1:11434"
+    name: str
+    model: str
+    priority: int
+    endpoint: str = "http://127.0.0.1:11434"
+
 
 def default_engines():
     return [
@@ -19,6 +31,7 @@ def default_engines():
         Engine("qwen", os.environ.get("SWARM_QWEN_MODEL", "qwen3"), 2),
         Engine("llama", os.environ.get("SWARM_LLAMA_MODEL", "llama3.1"), 3),
     ]
+
 
 def ollama_transport(engine, prompt, timeout=120):
     u = urlparse(engine.endpoint)
@@ -28,69 +41,116 @@ def ollama_transport(engine, prompt, timeout=120):
                        "options": {"num_predict": 16, "temperature": 0}}).encode()
     req = urllib.request.Request(engine.endpoint.rstrip("/") + "/api/generate", data=body,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())["response"]
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read())["response"]
+
 
 class Swarm:
     def __init__(self, engines=None, transport=None):
-        self.engines = sorted(engines or default_engines(), key=lambda e: e.priority)
+        self.engines = sorted(engines or default_engines(), key=lambda engine: engine.priority)
         self.transport = transport or ollama_transport
-        self.stats = {e.name: {"ok": 0, "fail": 0, "chars": 0, "latency_s": 0.0} for e in self.engines}
+        self.stats = {engine.name: {"ok": 0, "fail": 0, "chars": 0, "latency_s": 0.0}
+                      for engine in self.engines}
         self._lock = threading.Lock()
+
     def route(self, shard=0):
         return self.engines[shard % len(self.engines)]
+
     def infer(self, prompt, shard=0):
-        e = self.route(shard); t = time.time()
+        engine = self.route(shard)
+        started = time.time()
         try:
-            out = self.transport(e, prompt)
-            if not out or not out.strip(): raise ValueError("empty response")
-            dt = time.time() - t
+            output = self.transport(engine, prompt)
+            if not output or not output.strip():
+                raise ValueError("empty response")
+            elapsed = time.time() - started
             with self._lock:
-                s = self.stats[e.name]; s["ok"] += 1; s["chars"] += len(out); s["latency_s"] += dt
-            return {"engine": e.name, "model": e.model, "shard": shard, "ok": True,
-                    "latency_s": round(dt, 4), "chars": len(out),
-                    "chars_per_s": round(len(out) / dt, 2) if dt else 0,
-                    "output_sha256": hashlib.sha256(out.encode()).hexdigest(), "output": out}
-        except Exception as ex:
-            with self._lock: self.stats[e.name]["fail"] += 1
-            return {"engine": e.name, "model": e.model, "shard": shard, "ok": False, "error": str(ex)}
+                stats = self.stats[engine.name]
+                stats["ok"] += 1
+                stats["chars"] += len(output)
+                stats["latency_s"] += elapsed
+            return {"engine": engine.name, "model": engine.model, "shard": shard, "ok": True,
+                    "latency_s": round(elapsed, 4), "chars": len(output),
+                    "chars_per_s": round(len(output) / elapsed, 2) if elapsed else 0,
+                    "output_sha256": hashlib.sha256(output.encode()).hexdigest(), "output": output}
+        except Exception as exc:
+            with self._lock:
+                self.stats[engine.name]["fail"] += 1
+            return {"engine": engine.name, "model": engine.model, "shard": shard,
+                    "ok": False, "error": str(exc)}
+
     def parallel_shards(self, prompts, max_workers=4):
-        with ThreadPoolExecutor(max_workers=max_workers) as ex:
-            futs = [ex.submit(self.infer, p, i) for i, p in enumerate(prompts)]
-            return sorted((f.result() for f in as_completed(futs)), key=lambda r: r["shard"])
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(self.infer, prompt, index)
+                       for index, prompt in enumerate(prompts)]
+            return sorted((future.result() for future in as_completed(futures)),
+                          key=lambda receipt: receipt["shard"])
+
 
 def selftest_100():
-    fake = lambda e, p: f"{e.name}:{p} verified"
-    sw = Swarm(transport=fake)
-    receipts = sw.parallel_shards([f"seed-{i}" for i in range(100)])
-    assert len(receipts) == 100 and all(r["ok"] for r in receipts)
-    counts = {n: s["ok"] for n, s in sw.stats.items()}
+    fake = lambda engine, prompt: f"{engine.name}:{prompt} verified"
+    swarm = Swarm(transport=fake)
+    receipts = swarm.parallel_shards([f"seed-{index}" for index in range(100)])
+    assert len(receipts) == 100 and all(receipt["ok"] for receipt in receipts)
+    counts = {name: stats["ok"] for name, stats in swarm.stats.items()}
     assert counts == {"gemma": 34, "qwen": 33, "llama": 33}, counts
-    print("INFERENCE_SWARM_100_GATE", json.dumps({"receipts": 100, "engines": counts, "paid_usd": 0}))
+    print("INFERENCE_SWARM_100_GATE", json.dumps(
+        {"receipts": 100, "engines": counts, "paid_usd": 0}))
 
-def _live(engine_name, count, workers, out_path):
-    engines = [e for e in default_engines() if not engine_name or e.name == engine_name]
+
+def _live(engine_name, count, workers, out_path, ledger_path=None, checkpoint_path=None):
+    engines = [engine for engine in default_engines()
+               if not engine_name or engine.name == engine_name]
     assert engines, f"unknown engine: {engine_name}"
-    sw = Swarm(engines=engines)
-    prompts = [f"swarm-seed-{i}: reply with one short verified token." for i in range(count)]
-    t = time.time(); receipts = sw.parallel_shards(prompts, max_workers=workers); dt = time.time() - t
+    swarm = Swarm(engines=engines)
+    prompts = [f"swarm-seed-{index}: reply with one short verified token."
+               for index in range(count)]
+    started = time.time()
+    receipts = swarm.parallel_shards(prompts, max_workers=workers)
+    elapsed = time.time() - started
     if out_path:
-        with open(out_path, "w") as f:
-            for r in receipts: f.write(json.dumps(r) + "\n")
-    summary = {"mode": "live", "receipts": len(receipts), "ok": sum(r["ok"] for r in receipts),
-               "engines": {n: s["ok"] for n, s in sw.stats.items()},
-               "models": {e.name: e.model for e in engines}, "workers": workers,
-               "elapsed_s": round(dt, 3), "receipts_per_s": round(len(receipts) / dt, 4) if dt else 0,
-               "chars": sum(r.get("chars", 0) for r in receipts), "paid_usd": 0}
+        with open(out_path, "w", encoding="utf-8") as stream:
+            for receipt in receipts:
+                stream.write(json.dumps(receipt) + "\n")
+    if ledger_path:
+        completed = []
+        for receipt in receipts:
+            append_swarm_receipt(ledger_path, receipt)
+            if receipt["ok"]:
+                completed.append(receipt["shard"])
+            if checkpoint_path:
+                write_checkpoint(checkpoint_path, ledger_path, {
+                    "mode": "live_inference",
+                    "engine": engine_name,
+                    "completed_shards": completed[:],
+                    "pending_shards": [i for i in range(count) if i not in completed],
+                })
+    summary = {"mode": "live", "receipts": len(receipts),
+               "ok": sum(receipt["ok"] for receipt in receipts),
+               "engines": {name: stats["ok"] for name, stats in swarm.stats.items()},
+               "models": {engine.name: engine.model for engine in engines},
+               "workers": workers, "elapsed_s": round(elapsed, 3),
+               "receipts_per_s": round(len(receipts) / elapsed, 4) if elapsed else 0,
+               "chars": sum(receipt.get("chars", 0) for receipt in receipts),
+               "paid_usd": 0, "ledger_path": ledger_path}
     print("LIVE_INFERENCE_GATE", json.dumps(summary, sort_keys=True))
     assert summary["ok"] == count, summary
 
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--live", action="store_true")
-    ap.add_argument("--engine", choices=["gemma", "qwen", "llama"])
-    ap.add_argument("--count", type=int, default=100)
-    ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--out")
-    a = ap.parse_args()
-    _live(a.engine, a.count, a.workers, a.out) if a.live else selftest_100()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--engine", choices=["gemma", "qwen", "llama"])
+    parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--out")
+    parser.add_argument("--ledger-path")
+    parser.add_argument("--checkpoint-path")
+    args = parser.parse_args()
+    if args.live:
+        if args.checkpoint_path and not args.ledger_path:
+            parser.error("--checkpoint-path requires --ledger-path")
+        _live(args.engine, args.count, args.workers, args.out,
+              args.ledger_path, args.checkpoint_path)
+    else:
+        selftest_100()
