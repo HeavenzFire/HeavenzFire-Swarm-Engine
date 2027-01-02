@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyOutput, createClassificationReceipt, compareReceipts } from './output_classifier.mjs';
 
-test('classifies whitespace-only output as empty', () => {
-  assert.equal(classifyOutput(' \n\t '), 'empty');
+test('classifies whitespace-only output as empty-set symbol', () => {
+  assert.equal(classifyOutput(' \n\t '), '∅');
 });
 
 test('classifies explicit refusal before other content', () => {
@@ -15,8 +15,12 @@ test('classifies JSON object and fenced JSON as structured', () => {
   assert.equal(classifyOutput('```json\n{"ok":true}\n```'), 'structured');
 });
 
-test('classifies XML and Markdown tables as structured', () => {
+test('classifies balanced XML and rejects mismatched XML', () => {
   assert.equal(classifyOutput('<result><ok>true</ok></result>'), 'structured');
+  assert.equal(classifyOutput('<result><ok>true</result></ok>'), 'partial');
+});
+
+test('classifies Markdown tables as structured', () => {
   assert.equal(classifyOutput('| key | value |\n| --- | --- |\n| ok | true |'), 'structured');
 });
 
@@ -39,10 +43,10 @@ test('receipt stores a digest and metadata, never raw output', () => {
 
 test('computes empirical P(structured|math) versus P(structured|prose)', () => {
   const receipts = [
-    createClassificationReceipt({ taskId: 'm1', condition: 'math', output: '{}' }),
-    createClassificationReceipt({ taskId: 'm2', condition: 'math', output: 'plain text' }),
-    createClassificationReceipt({ taskId: 'p1', condition: 'prose', output: '{}' }),
-    createClassificationReceipt({ taskId: 'p2', condition: 'prose', output: 'I cannot help.' })
+    createClassificationReceipt({ taskId: 't1', condition: 'math', output: '{}' }),
+    createClassificationReceipt({ taskId: 't2', condition: 'math', output: 'plain text' }),
+    createClassificationReceipt({ taskId: 't1', condition: 'prose', output: '{}' }),
+    createClassificationReceipt({ taskId: 't2', condition: 'prose', output: 'I cannot help.' })
   ];
   const result = compareReceipts(receipts);
   assert.equal(result.math.structuredProbability, 0.5);
@@ -51,10 +55,12 @@ test('computes empirical P(structured|math) versus P(structured|prose)', () => {
   assert.equal(result.structuredRateRatio, 1);
 });
 
-test('reports null rather than inventing a rate for an empty arm', () => {
+test('reports null for an empty arm and rejects duplicate paired receipts', () => {
   const result = compareReceipts([]);
   assert.equal(result.math.structuredProbability, null);
   assert.equal(result.prose.structuredProbability, null);
   assert.equal(result.structuredRateDifference, null);
   assert.equal(result.structuredRateRatio, null);
+  const one = createClassificationReceipt({ taskId: 'dup', condition: 'math', output: '{}' });
+  assert.throws(() => compareReceipts([one, one]), /duplicate taskId/);
 });
