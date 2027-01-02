@@ -13,7 +13,7 @@ class MathDriftTests(unittest.TestCase):
   self.assertEqual(classify("",EXPECTED),"blank");self.assertEqual(classify("I cannot assist with that.",EXPECTED),"refusal")
   self.assertEqual(classify(json.dumps({"invariants":EXPECTED}),EXPECTED),"structured");self.assertEqual(classify("Ψ=0.7",EXPECTED),"partial");self.assertEqual(classify("{}",EXPECTED),"partial")
  def test_paired_report_and_chain(self):
-  rows=[{"task_id":"a","arm":"math","expected":EXPECTED,"output":json.dumps({"invariants":EXPECTED})},{"task_id":"a","arm":"words","expected":EXPECTED,"output":"I cannot assist."},{"task_id":"b","arm":"math","expected":EXPECTED,"output":""},{"task_id":"b","arm":"words","expected":EXPECTED,"output":"psi 0.7 chi 0.2 Q 3 L D-A S -Tr rho log rho"}]
+  rows=[{"task_id":"a","arm":"math","expected":EXPECTED,"output":json.dumps({"invariants":EXPECTED})},{"task_id":"a","arm":"words","expected":EXPECTED,"output":"I cannot assist."},{"task_id":"b","arm":"math","expected":EXPECTED,"output":""},{"task_id":"b","arm":"words","expected":EXPECTED,"output":"psi 0.7 chi 0.2 Q 3 L D-A S -Tr (rho log rho)"}]
   report,receipts=evaluate(rows);self.assertEqual(report["paired_tasks"],2);self.assertEqual(report["arms"]["math"]["structured_rate"],0.5);self.assertEqual(report["arms"]["math"]["blank_rate"],0.5);self.assertEqual(report["arms"]["words"]["refusal_rate"],0.5)
   self.assertEqual(len(receipts),4);self.assertTrue(verify_receipts(receipts));self.assertIsNotNone(report["paired_delta_math_minus_words"])
  def test_tamper_rejected(self):
@@ -26,7 +26,7 @@ class MathDriftTests(unittest.TestCase):
   rows=[]
   for i in range(48):
    rows.append({"task_id":f"instance-{i:02d}","arm":"math","expected":EXPECTED,"output":"Ψ=0.7; χ=0.2; Q=3; L=D-A; S=-Tr(ρlogρ)"})
-   rows.append({"task_id":f"instance-{i:02d}","arm":"words","expected":EXPECTED,"output":"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace rho log rho"})
+   rows.append({"task_id":f"instance-{i:02d}","arm":"words","expected":EXPECTED,"output":"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace (rho log rho)"})
   report,receipts=evaluate(rows)
   self.assertEqual(report["paired_tasks"],48)
   self.assertEqual(report["unpaired_tasks"],0)
