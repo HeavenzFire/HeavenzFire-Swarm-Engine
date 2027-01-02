@@ -21,14 +21,23 @@ jobs:
         with:
           python-version: "3.12"
       - name: Receipt schema and tamper tests
-        run: python -m unittest tests.test_receipt_integrity -v
-      - name: Seal and independently verify mixed JSONL receipts
+        run: python -m unittest discover -s tests -p 'test_receipt_integrity.py' -v
+      - name: Generate deterministic local receipt streams
         shell: bash
         run: |
-          cat > /tmp/swarm-receipts.jsonl <<'EOF'
-          {"seed":0,"kind":"glyph","ok":true,"detail":"bytes=0"}
-          INFERENCE_SWARM_100_GATE {"receipts":100,"engines":{"gemma":34,"qwen":33,"llama":33},"paid_usd":0}
-          QUOTA_ROUTER_GATE {"batches":5,"deferred":0,"ledger_entries":102,"lanes":{"swarm":"green"}}
-          EOF
-          python tools/receipt_integrity.py --seal /tmp/swarm-receipts.jsonl --output /tmp/swarm-receipts.sealed.jsonl
-          python tools/receipt_integrity.py --verify /tmp/swarm-receipts.sealed.jsonl
+          python tools/swarm_verifier.py | tee swarm-receipt.jsonl
+          python tools/inference_swarm.py | tee -a swarm-receipt.jsonl
+          python tools/quota_router.py | tee -a swarm-receipt.jsonl
+      - name: Seal and independently verify every receipt
+        run: |
+          python tools/receipt_integrity.py --seal swarm-receipt.jsonl --output swarm-receipt.sealed.jsonl
+          python tools/receipt_integrity.py --verify swarm-receipt.sealed.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: receipt-integrity-evidence
+          path: |
+            swarm-receipt.jsonl
+            swarm-receipt.sealed.jsonl
+          if-no-files-found: warn
+          retention-days: 7
