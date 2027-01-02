@@ -1,0 +1,28 @@
+name: swarm-continuous
+# Bounded: weekly schedule (active only if merged to default branch), manual, branch push.
+# Zero paid/Gemma/secrets. 100-gate verifier stops at first failure.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/gyroid-graphene-glyphs-20270101]
+  schedule:
+    - cron: '17 3 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: swarm-continuous
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 100 gate perfect first
+        run: python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swarm-receipt
+          path: swarm-receipt.jsonl
+          retention-days: 7
