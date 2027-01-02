@@ -9,9 +9,27 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
 @dataclass(frozen=True)
 class Engine:
-    name: str; model: str; priority: int; endpoint: str = "http://127.0.0.1:11434"
+    name: str
+    model: str
+    priority: int
+    endpoint: str = "http://127.0.0.1:11434"
+
+    def __post_init__(self):
+        parsed = urlparse(self.endpoint)
+        if (parsed.scheme != "http" or parsed.hostname not in LOOPBACK_HOSTS
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+            raise ValueError("Ollama endpoint must be an unauthenticated loopback HTTP URL")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("invalid Ollama endpoint port") from exc
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("invalid Ollama endpoint port")
 
 def default_engines():
     return [
@@ -21,9 +39,6 @@ def default_engines():
     ]
 
 def ollama_transport(engine, prompt, timeout=120):
-    u = urlparse(engine.endpoint)
-    if u.hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError(f"non-loopback endpoint refused: {engine.endpoint}")
     body = json.dumps({"model": engine.model, "prompt": prompt, "stream": False,
                        "options": {"num_predict": 16, "temperature": 0}}).encode()
     req = urllib.request.Request(engine.endpoint.rstrip("/") + "/api/generate", data=body,
@@ -34,6 +49,8 @@ def ollama_transport(engine, prompt, timeout=120):
 class Swarm:
     def __init__(self, engines=None, transport=None):
         self.engines = sorted(engines or default_engines(), key=lambda e: e.priority)
+        if not self.engines:
+            raise ValueError("at least one inference engine is required")
         self.transport = transport or ollama_transport
         self.stats = {e.name: {"ok": 0, "fail": 0, "chars": 0, "latency_s": 0.0} for e in self.engines}
         self._lock = threading.Lock()
@@ -54,7 +71,13 @@ class Swarm:
         except Exception as ex:
             with self._lock: self.stats[e.name]["fail"] += 1
             return {"engine": e.name, "model": e.model, "shard": shard, "ok": False, "error": str(ex)}
+    def receipts(self):
+        return {n: {"n": s["ok"], "ok": s["ok"], "fail": s["fail"],
+                    "chars": s["chars"], "latency_s": round(s["latency_s"], 4)}
+                for n, s in self.stats.items()}
     def parallel_shards(self, prompts, max_workers=4):
+        if not isinstance(max_workers, int) or not 1 <= max_workers <= 64:
+            raise ValueError("max_workers must be an integer from 1 to 64")
         with ThreadPoolExecutor(max_workers=max_workers) as ex:
             futs = [ex.submit(self.infer, p, i) for i, p in enumerate(prompts)]
             return sorted((f.result() for f in as_completed(futs)), key=lambda r: r["shard"])
@@ -69,13 +92,16 @@ def selftest_100():
     print("INFERENCE_SWARM_100_GATE", json.dumps({"receipts": 100, "engines": counts, "paid_usd": 0}))
 
 def _live(engine_name, count, workers, out_path):
+    if not isinstance(count, int) or not 1 <= count <= 10000:
+        raise ValueError("count must be an integer from 1 to 10000")
     engines = [e for e in default_engines() if not engine_name or e.name == engine_name]
-    assert engines, f"unknown engine: {engine_name}"
+    if not engines:
+        raise ValueError(f"unknown engine: {engine_name}")
     sw = Swarm(engines=engines)
     prompts = [f"swarm-seed-{i}: reply with one short verified token." for i in range(count)]
     t = time.time(); receipts = sw.parallel_shards(prompts, max_workers=workers); dt = time.time() - t
     if out_path:
-        with open(out_path, "w") as f:
+        with open(out_path, "w", encoding="utf-8") as f:
             for r in receipts: f.write(json.dumps(r) + "\n")
     summary = {"mode": "live", "receipts": len(receipts), "ok": sum(r["ok"] for r in receipts),
                "engines": {n: s["ok"] for n, s in sw.stats.items()},
