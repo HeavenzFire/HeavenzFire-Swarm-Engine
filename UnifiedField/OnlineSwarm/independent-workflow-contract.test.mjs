@@ -43,15 +43,16 @@ test('this independent-agent workflow has no Avatar Body dependency', () => {
 
 test('independent-agent workflow accepts serial concurrency and defaults to one', () => {
   assert.match(workflow, /max_parallel:[\s\S]*?default: 1/);
-  assert.ok(workflow.includes('inputs.max_parallel >= 1 && inputs.max_parallel <= 64'));
-  assert.ok(workflow.includes('max-parallel: ${{ inputs.max_parallel || 1 }}'));
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '1') >= 1"));
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '1') <= 64"));
+  assert.ok(workflow.includes("max-parallel: ${{ fromJSON(github.event.inputs.max_parallel || '1') }}"));
 });
 
 
 test('RPD job conditions avoid unsupported expression arithmetic and shell guard keeps +2 margin', () => {
-  assert.ok(workflow.includes('inputs.total_rpd > inputs.tasks_per_shard'));
-  assert.ok(workflow.includes('inputs.total_rpd <= inputs.tasks_per_shard'));
-  assert.doesNotMatch(workflow, /inputs\.total_rpd\s*[<>]=?\s*inputs\.tasks_per_shard\s*\+/);
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.total_rpd || '0') > fromJSON(github.event.inputs.tasks_per_shard || '0')"));
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.total_rpd || '0') <= fromJSON(github.event.inputs.tasks_per_shard || '0')"));
+  assert.doesNotMatch(workflow, /github\.event\.inputs\.total_rpd\s*[<>]=?\s*github\.event\.inputs\.tasks_per_shard\s*\+/);
   assert.ok(workflow.includes('RPD >= TASKS + 2'));
   assert.ok(workflow.includes('Enforce exact RPD reservation before credential access'));
 });
