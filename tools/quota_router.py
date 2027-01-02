@@ -158,6 +158,22 @@ class Router:
         return batches, deferred
 
 
+    def handoff(self, goal, branch, head_sha, done, next_steps, deferred, constraints):
+        """Build a portable resume packet from current quota and ledger state."""
+        return {
+            "goal": goal, "branch": branch, "head_sha": head_sha,
+            "done": done, "next": next_steps,
+            "deferred_task_ids": [task.task_id for task in deferred],
+            "lanes": {
+                name: {"remaining_fraction": round(lane.remaining_fraction, 4),
+                       "state": lane.state(), "reset_at": lane.reset_at}
+                for name, lane in self.lanes.items()
+            },
+            "ledger_tail": self.ledger[-20:],
+            "constraints": constraints,
+        }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--ledger-path", default="ledger/quota-ledger.jsonl")
