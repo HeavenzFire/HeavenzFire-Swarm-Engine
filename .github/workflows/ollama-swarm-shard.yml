@@ -44,6 +44,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - name: Validate reusable-workflow routing inputs before path or ref use
+        shell: bash
+        env:
+          SHARD_COUNT: ${{ inputs.shard_count }}
+        run: |
+          set -euo pipefail
+          [[ "$HF_LOGICAL_RUN_ID" =~ ^run-[0-9]{1,20}$ ]]
+          [[ -z "$HF_RESUME_RUN_ID" || "$HF_RESUME_RUN_ID" =~ ^run-[0-9]{1,20}$ ]]
+          [[ "$HF_WAVE" =~ ^(144|1000|10000)$ ]]
+          [[ "$SHARD_COUNT" =~ ^([1-9]|[1-2][0-9])$ ]]
+          [[ "$HF_SHARD" =~ ^(0|[1-9][0-9]*)$ ]]
+          (( HF_SHARD < SHARD_COUNT ))
+          case "$HF_WAVE:$SHARD_COUNT" in 144:6|1000:20|10000:20) ;; *) echo "::error::wave/shard_count mismatch"; exit 2 ;; esac
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -62,7 +75,11 @@ jobs:
       - name: Install Ollama on this GitHub-hosted runner
         run: |
           set -euo pipefail
-          curl -fsSL https://ollama.com/install.sh | sh
+          installer="$RUNNER_TEMP/ollama-install.sh"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$installer" https://ollama.com/install.sh
+          test -s "$installer"
+          bash "$installer"
+          rm -f "$installer"
           (ollama serve > /tmp/heavenzfire-ollama.log 2>&1 &)
           sleep 3
           ollama pull gemma3:1b
