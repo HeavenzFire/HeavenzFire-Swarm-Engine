@@ -63,7 +63,6 @@ def _validate_expression(expression):
                 raise ValueError("adjacent identifiers require an operator")
     _split_top_level(expression)
     return expression
-    return expression
 
 
 def _format_set(values):
@@ -75,7 +74,7 @@ def _format_set(values):
 
 def encode_prompt(symbols, inputs, outputs, constraints):
     """Encode four ordered member sequences into the canonical MOP/1 envelope."""
-    return "\\n".join((
+    return "\n".join((
         _ENVELOPE,
         "S := " + _format_set(symbols),
         "I := " + _format_set(inputs),
