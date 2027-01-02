@@ -32,5 +32,5 @@ evidence that external billing was zero.
 ## Test
 
 ```sh
-python3 -m unittest tests.test_quota_dashboard -v
+python3 -m unittest discover -s tests -p 'test_quota_dashboard.py' -v
 ```
