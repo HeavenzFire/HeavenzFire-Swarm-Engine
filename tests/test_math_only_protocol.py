@@ -36,6 +36,11 @@ class MathOnlyProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             encode_prompt(["x"], ["x in R"], ["y in R"], ["please explain"])
 
+    def test_nested_set_expression(self):
+        spec = {"symbols": ["x"], "inputs": ["x in X"], "outputs": ["y in Y union {ABSTAIN}"],
+                "constraints": ["q < t => y = ABSTAIN"]}
+        self.assertEqual(decode_prompt(encode_prompt(**spec)), spec)
+
     def test_comparison_operator_is_valid(self):
         spec = {"symbols": ["x", "t"], "inputs": ["x in R"], "outputs": ["y in R"],
                 "constraints": ["x < t", "x >= 0"]}
