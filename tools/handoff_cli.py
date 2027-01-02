@@ -11,6 +11,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 
 def git_value(args, cwd):
@@ -31,7 +32,13 @@ def collect_git_state(cwd):
         remote = git_value(["remote", "get-url", "origin"], root)
     except subprocess.CalledProcessError:
         pass
-    repo = remote.rstrip("/").removesuffix(".git").split(":")[-1]
+    if "://" in remote:
+        repo = urlparse(remote).path.lstrip("/")
+    elif ":" in remote:
+        repo = remote.split(":", 1)[1].lstrip("/")
+    else:
+        repo = remote.lstrip("/")
+    repo = repo.rstrip("/").removesuffix(".git")
     if "/" not in repo:
         repo = root.name
     return {
@@ -77,7 +84,7 @@ def summarize_ledger(entries, tail_size=20):
         "entry_count": len(entries),
         "decision_counts": dict(sorted(decisions.items())),
         "lanes": {name: lanes[name] for name in sorted(lanes)},
-        "tail": entries[-tail_size:],
+        "tail": entries[-tail_size:] if tail_size else [],
     }
 
 
