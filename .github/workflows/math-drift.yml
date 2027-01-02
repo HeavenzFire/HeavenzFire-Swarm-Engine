@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: math-drift-\${{ github.ref }}
+  group: math-drift-branch
   cancel-in-progress: true
 jobs:
   test:
