@@ -23,7 +23,14 @@ test('all quota and budget inputs default to zero', () => {
 });
 
 test('live inference is restricted to main and all explicit approvals', () => {
-  for (const gate of ['approve_live_inference == true', 'confirm_free_tier_no_billing == true', 'confirm_project_quota_limits == true', 'authorize_main_branch == true', "github.ref == 'refs/heads/main'"]) {
+  for (const gate of [
+    "github.event.inputs.approve_live_inference == 'true'",
+    "github.event.inputs.confirm_free_tier_no_billing == 'true'",
+    "github.event.inputs.confirm_project_quota_limits == 'true'",
+    "github.event.inputs.authorize_main_branch == 'true'",
+    "github.ref == 'refs/heads/main'",
+    "github.event_name == 'workflow_dispatch'",
+  ]) {
     assert.ok(workflow.includes(gate), 'missing gate: ' + gate);
   }
 });
