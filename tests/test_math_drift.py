@@ -5,7 +5,7 @@ from math_drift import classify,drift_score,evaluate,verify_receipts
 EXPECTED={"Psi":"0.7","chi":"0.2","Q":3,"L":"D-A","S":"-Tr(rho log rho)"}
 class MathDriftTests(unittest.TestCase):
  def test_exact_math_signature_zero(self):self.assertEqual(drift_score(EXPECTED,"Ψ=0.7; χ=0.2; Q=3; L=D-A; S=-Tr(ρlogρ)")["drift"],0.0)
- def test_word_aliases_preserve_signature(self):self.assertLess(drift_score(EXPECTED,"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace rho log rho")["drift"],0.35)
+ def test_word_aliases_preserve_signature(self):self.assertEqual(drift_score(EXPECTED,"psi 0.7 chi 0.2 Q 3 L D minus A S minus trace (rho log rho)")["drift"],0.0)
  def test_changed_constant_increases_drift(self):
   good=drift_score(EXPECTED,"Ψ=0.7 χ=0.2 Q=3 L=D-A S=-Tr(ρlogρ)");bad=drift_score(EXPECTED,"Ψ=0.9 χ=0.2 Q=3 L=D-A S=-Tr(ρlogρ)")
   self.assertGreater(bad["drift"],good["drift"])
