@@ -79,6 +79,11 @@ class Swarm:
             return {"engine": engine.name, "model": engine.model, "shard": shard,
                     "ok": False, "error": str(exc)}
 
+    def receipts(self):
+        """Return deterministic per-engine counters for diagnostics and tests."""
+        return {name: {"n": stats["ok"] + stats["fail"], **stats}
+                for name, stats in self.stats.items()}
+
     def parallel_shards(self, prompts, max_workers=4):
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = [executor.submit(self.infer, prompt, index)
@@ -96,6 +101,7 @@ def selftest_100():
     assert counts == {"gemma": 34, "qwen": 33, "llama": 33}, counts
     print("INFERENCE_SWARM_100_GATE", json.dumps(
         {"receipts": 100, "engines": counts, "paid_usd": 0}))
+    return 0
 
 
 def _live(engine_name, count, workers, out_path, ledger_path=None,
