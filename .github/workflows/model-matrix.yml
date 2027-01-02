@@ -1,0 +1,28 @@
+name: model-matrix
+on:
+  push:
+    branches: [feat/model-matrix-20270102]
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/ollama_model_matrix.py"
+      - "tests/test_ollama_model_matrix.py"
+      - ".github/workflows/model-matrix.yml"
+permissions:
+  contents: read
+concurrency:
+  group: model-matrix-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan-and-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Offline model matrix plan
+        run: python tools/ollama_model_matrix.py --plan
+      - name: Unit tests
+        run: python -m unittest discover -s tests -p "test_ollama_model_matrix.py" -v
