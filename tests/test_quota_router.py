@@ -63,3 +63,60 @@ class QuotaRouterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_amber_defers_routine_work_when_no_green_alternate_exists(self):
+        lanes = default_lanes()
+        for name in ("swarm", "gpt", "gemini"):
+            lanes[name].quota_used = lanes[name].quota_total * 0.70
+        self.assertTrue(all(lanes[name].state() == "amber" for name in ("swarm", "gpt", "gemini")))
+        router = Router(lanes)
+        batches, deferred = router.route([Task("routine", "bulk_inference", 1, 5, "routine")])
+        self.assertEqual(batches, [])
+        self.assertEqual([task.task_id for task in deferred], ["routine"])
+        self.assertEqual(router.ledger[-1]["decision"], "defer")
+        self.assertIn("amber", router.ledger[-1]["reason"])
+
+    def test_amber_urgent_work_coalesces_in_batches_of_five(self):
+        lanes = default_lanes()
+        lanes["swarm"].quota_used = 70000
+        router = Router(lanes)
+        tasks = [Task(f"urgent-{i}", "bulk_inference", 1, 8, f"payload-{i}") for i in range(6)]
+        batches, deferred = router.route(tasks)
+        self.assertEqual(deferred, [])
+        self.assertEqual([len(batch["task_ids"]) for batch in batches], [5, 1])
+        self.assertTrue(all(batch["quota_state"] == "amber" for batch in batches))
+        self.assertTrue(all(batch["max_batch"] == 5 for batch in batches))
+
+    def test_red_urgent_work_is_singleton_and_routine_work_defers(self):
+        lanes = default_lanes()
+        lanes["swarm"].quota_used = 85000
+        router = Router(lanes)
+        tasks = [
+            Task("urgent-a", "bulk_inference", 1, 8, "urgent-a"),
+            Task("urgent-b", "bulk_inference", 1, 9, "urgent-b"),
+            Task("routine", "bulk_inference", 1, 5, "routine-red"),
+        ]
+        batches, deferred = router.route(tasks)
+        self.assertEqual([len(batch["task_ids"]) for batch in batches], [1, 1])
+        self.assertTrue(all(batch["quota_state"] == "red" for batch in batches))
+        self.assertEqual([task.task_id for task in deferred], ["routine"])
+
+    def test_scheduler_rejects_nonpositive_batch_limits(self):
+        from quota_router import BatchScheduler
+        with self.assertRaises(ValueError):
+            BatchScheduler(max_batch=0)
+        with self.assertRaises(ValueError):
+            Router(max_batch=0)
+
+    def test_scheduler_coalesces_by_lane_kind_and_quota_state(self):
+        from quota_router import BatchScheduler
+        scheduler = BatchScheduler(max_batch=4, amber_batch=2)
+        tasks = [Task(f"g{i}", "code", payload=f"g{i}") for i in range(5)]
+        tasks += [Task(f"a{i}", "code", priority=8, payload=f"a{i}") for i in range(3)]
+        assignments = [("gpt", task, "green") for task in tasks[:5]]
+        assignments += [("gpt", task, "amber") for task in tasks[5:]]
+        batches = scheduler.build(assignments)
+        self.assertEqual([len(batch["task_ids"]) for batch in batches], [4, 1, 2, 1])
+        self.assertEqual([batch["quota_state"] for batch in batches], ["amber", "amber", "green", "green"])
+        self.assertEqual({batch["max_batch"] for batch in batches if batch["quota_state"] == "green"}, {4})
+        self.assertEqual({batch["max_batch"] for batch in batches if batch["quota_state"] == "amber"}, {2})
