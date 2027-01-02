@@ -20,7 +20,7 @@ jobs:
       - name: 100 gate perfect first
         run: |
           python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
-          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl
+          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl && python3 tools/quota_router.py | tee -a swarm-receipt.jsonl && python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:
