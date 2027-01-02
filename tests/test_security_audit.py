@@ -65,7 +65,7 @@ class SecurityAuditTests(unittest.TestCase):
 
     def test_workflow_security_contract(self):
         workflow = (ROOT / ".github" / "workflows" / "swarm-continuous.yml").read_text()
-        self.assertIn("permissions:\\n  contents: read", workflow.replace("\\n", "\n"))
+        self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("pull_request_target:", workflow)
         self.assertNotIn("secrets.", workflow)
         self.assertNotIn("curl -fsSL $host.com/install.sh | sh", workflow)
