@@ -55,6 +55,18 @@ class ReceiptIntegrityTests(unittest.TestCase):
         self.assertEqual(len(sealed[0]["receipt_sha256"]), 64)
         self.assertEqual(validate_records(sealed, require_digest=True), {"verifier_gate": 1})
 
+    def test_sealed_records_reparse_by_declared_type(self):
+        rows = [
+            parse_line(json.dumps({"seed": 0, "kind": "glyph", "ok": True, "detail": "bytes=0"}), 1),
+            parse_line('INFERENCE_SWARM_100_GATE {"receipts":100,"engines":{"gemma":34},"paid_usd":0}', 2),
+            parse_line('QUOTA_ROUTER_GATE {"batches":1,"deferred":0,"ledger_entries":1,"lanes":{}}', 3),
+        ]
+        sealed = seal_records(rows)
+        reparsed = [parse_line(json.dumps(row), i) for i, row in enumerate(sealed, 1)]
+        self.assertEqual(validate_records(reparsed, require_digest=True), {
+            "verifier_gate": 1, "inference_summary": 1, "quota_summary": 1,
+        })
+
     def test_sealed_receipt_mutation_is_rejected(self):
         row = parse_line(json.dumps({"seed": 1, "kind": "gyroid", "ok": True, "detail": "G=0"}), 1)
         sealed = seal_records([row])
