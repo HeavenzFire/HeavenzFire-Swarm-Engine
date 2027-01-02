@@ -1,62 +1,96 @@
-"""Free own inference swarm: Gemma/Qwen/Llama via loopback Ollama-compatible endpoints.
-No paid fallback, no API keys, fail closed. Routing by measured latency/throughput only.
-Transport injectable for 100-gate tests; default urllib POST {base}/api/generate.
-Receipts: model, shard, latency_s, chars, chars_per_s, ok. Speed claims = measured receipts only.
+"""Free own inference swarm: Gemma/Qwen/Llama via loopback Ollama only.
+No paid fallback, no API keys, fail closed. Routing by registry priority.
+Transport injectable for 100-gate tests; default urllib to 127.0.0.1:11434.
+Receipts: model, shard, latency_s, chars, chars_per_s, output_sha256, ok.
+Live mode (--live) runs real loopback inference and writes JSONL receipts.
 """
-import json, os, time, urllib.request
+import argparse, hashlib, json, os, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-LOOPBACK={'localhost','127.0.0.1','::1'}
 @dataclass(frozen=True)
 class Engine:
-    name:str; model:str; base:str='http://127.0.0.1:11434'
-    def __post_init__(self):
-        u=urlparse(self.base)
-        if u.scheme not in ('http','https') or u.hostname not in LOOPBACK:
-            raise ValueError(f'loopback only, no paid fallback: {self.base}')
+    name: str; model: str; priority: int; endpoint: str = "http://127.0.0.1:11434"
 
 def default_engines():
-    # Model tags are caller-configured own installs; env overrides, never remote defaults.
-    return [Engine('gemma',os.getenv('GEMMA_MODEL','gemma3')),Engine('qwen',os.getenv('QWEN_MODEL','qwen3')),Engine('llama',os.getenv('LLAMA_MODEL','llama3.1'))]
+    return [
+        Engine("gemma", os.environ.get("SWARM_GEMMA_MODEL", "gemma3"), 1),
+        Engine("qwen", os.environ.get("SWARM_QWEN_MODEL", "qwen3"), 2),
+        Engine("llama", os.environ.get("SWARM_LLAMA_MODEL", "llama3.1"), 3),
+    ]
 
-def ollama_transport(engine,prompt,timeout=120):
-    req=urllib.request.Request(engine.base+'/api/generate',data=json.dumps({'model':engine.model,'prompt':prompt,'stream':False}).encode(),headers={'Content-Type':'application/json'})
-    with urllib.request.urlopen(req,timeout=timeout) as r:
-        return json.loads(r.read())['response']
+def ollama_transport(engine, prompt, timeout=120):
+    u = urlparse(engine.endpoint)
+    if u.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(f"non-loopback endpoint refused: {engine.endpoint}")
+    body = json.dumps({"model": engine.model, "prompt": prompt, "stream": False,
+                       "options": {"num_predict": 16, "temperature": 0}}).encode()
+    req = urllib.request.Request(engine.endpoint.rstrip("/") + "/api/generate", data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())["response"]
 
 class Swarm:
-    def __init__(self,engines=None,transport=ollama_transport):
-        self.engines=engines or default_engines(); self.transport=transport; self.stats={e.name:{'n':0,'latency_s':0.0,'chars':0} for e in self.engines}
-    def _run(self,engine,prompt,shard=0):
-        t=time.perf_counter(); out=self.transport(engine,prompt); dt=max(time.perf_counter()-t,1e-9)
-        s=self.stats[engine.name]; s['n']+=1; s['latency_s']+=dt; s['chars']+=len(out)
-        return {'engine':engine.name,'model':engine.model,'shard':shard,'ok':True,'latency_s':dt,'chars':len(out),'chars_per_s':len(out)/dt,'paid':0,'output':out}
-    def route(self):
-        # Fastest measured chars/s; unmeasured engines first (explore), deterministic name tiebreak.
-        def key(e):
-            s=self.stats[e.name]
-            return (0,0,e.name) if s['n']==0 else (1,-(s['chars']/max(s['latency_s'],1e-9)),e.name)
-        return sorted(self.engines,key=key)[0]
-    def ask(self,prompt): return self._run(self.route(),prompt)
-    def parallel_shards(self,prompts,max_workers=None):
-        # Round-robin shards across engines in parallel; preserve input order in receipts.
-        jobs=[(self.engines[i%len(self.engines)],p,i) for i,p in enumerate(prompts)]
-        out=[None]*len(jobs)
-        with ThreadPoolExecutor(max_workers=max_workers or len(self.engines)) as ex:
-            futs={ex.submit(self._run,e,p,i):i for e,p,i in jobs}
-            for f in as_completed(futs): out[futs[f]]=f.result()  # failure propagates: stop/fix, no paid fallback
-        return out
-    def receipts(self):
-        return {k:{**v,'mean_latency_s':(v['latency_s']/v['n'] if v['n'] else None),'chars_per_s':(v['chars']/v['latency_s'] if v['latency_s'] else None)} for k,v in self.stats.items()}
+    def __init__(self, engines=None, transport=None):
+        self.engines = sorted(engines or default_engines(), key=lambda e: e.priority)
+        self.transport = transport or ollama_transport
+        self.stats = {e.name: {"ok": 0, "fail": 0, "chars": 0, "latency_s": 0.0} for e in self.engines}
+        self._lock = threading.Lock()
+    def route(self, shard=0):
+        return self.engines[shard % len(self.engines)]
+    def infer(self, prompt, shard=0):
+        e = self.route(shard); t = time.time()
+        try:
+            out = self.transport(e, prompt)
+            if not out or not out.strip(): raise ValueError("empty response")
+            dt = time.time() - t
+            with self._lock:
+                s = self.stats[e.name]; s["ok"] += 1; s["chars"] += len(out); s["latency_s"] += dt
+            return {"engine": e.name, "model": e.model, "shard": shard, "ok": True,
+                    "latency_s": round(dt, 4), "chars": len(out),
+                    "chars_per_s": round(len(out) / dt, 2) if dt else 0,
+                    "output_sha256": hashlib.sha256(out.encode()).hexdigest(), "output": out}
+        except Exception as ex:
+            with self._lock: self.stats[e.name]["fail"] += 1
+            return {"engine": e.name, "model": e.model, "shard": shard, "ok": False, "error": str(ex)}
+    def parallel_shards(self, prompts, max_workers=4):
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            futs = [ex.submit(self.infer, p, i) for i, p in enumerate(prompts)]
+            return sorted((f.result() for f in as_completed(futs)), key=lambda r: r["shard"])
 
-def selftest_100():
-    # Deterministic fake transport: verifies wiring/routing/shards, NOT real model speed.
-    def fake(engine,prompt): return f'{engine.name}:{prompt}'
-    sw=Swarm(transport=fake); receipts=sw.parallel_shards([f'seed-{i}' for i in range(100)])
-    assert len(receipts)==100 and all(r['ok'] and r['paid']==0 for r in receipts)
-    assert [r['shard'] for r in receipts]==list(range(100))
-    print(json.dumps({'summary':'INFERENCE_100_GATE_PERFECT','engines':[e.name for e in sw.engines],'paid':0,'receipts':sw.receipts()},sort_keys=True))
-    return 0
-if __name__=='__main__': raise SystemExit(selftest_100())
+def _selftest():
+    fake = lambda e, p: f"{e.name}:{p} verified"
+    sw = Swarm(transport=fake)
+    receipts = sw.parallel_shards([f"seed-{i}" for i in range(100)])
+    assert len(receipts) == 100 and all(r["ok"] for r in receipts)
+    counts = {n: s["ok"] for n, s in sw.stats.items()}
+    assert counts == {"gemma": 34, "qwen": 33, "llama": 33}, counts
+    print("INFERENCE_SWARM_100_GATE", json.dumps({"receipts": 100, "engines": counts, "paid_usd": 0}))
+
+def _live(engine_name, count, workers, out_path):
+    engines = [e for e in default_engines() if not engine_name or e.name == engine_name]
+    assert engines, f"unknown engine: {engine_name}"
+    sw = Swarm(engines=engines)
+    prompts = [f"swarm-seed-{i}: reply with one short verified token." for i in range(count)]
+    t = time.time(); receipts = sw.parallel_shards(prompts, max_workers=workers); dt = time.time() - t
+    if out_path:
+        with open(out_path, "w") as f:
+            for r in receipts: f.write(json.dumps(r) + "\n")
+    summary = {"mode": "live", "receipts": len(receipts), "ok": sum(r["ok"] for r in receipts),
+               "engines": {n: s["ok"] for n, s in sw.stats.items()},
+               "models": {e.name: e.model for e in engines}, "workers": workers,
+               "elapsed_s": round(dt, 3), "receipts_per_s": round(len(receipts) / dt, 4) if dt else 0,
+               "chars": sum(r.get("chars", 0) for r in receipts), "paid_usd": 0}
+    print("LIVE_INFERENCE_GATE", json.dumps(summary, sort_keys=True))
+    assert summary["ok"] == count, summary
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--live", action="store_true")
+    ap.add_argument("--engine", choices=["gemma", "qwen", "llama"])
+    ap.add_argument("--count", type=int, default=100)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    _live(a.engine, a.count, a.workers, a.out) if a.live else _selftest()
