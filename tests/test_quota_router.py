@@ -1,4 +1,4 @@
-import os, sys, time, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 from quota_router import Router, Task, default_lanes
 
@@ -49,6 +49,25 @@ class QuotaRouterTests(unittest.TestCase):
         self.assertEqual(sum(len(b["task_ids"]) for b in batches), 1)
         self.assertEqual([e["decision"] for e in r.ledger], ["dispatch", "dedupe"])
         self.assertTrue(all(e["idempotency_key"] for e in r.ledger))
+
+
+    def test_cli_resume_does_not_redebit_or_duplicate_routed_tasks(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        with tempfile.TemporaryDirectory() as temp:
+            ledger = os.path.join(temp, "quota-ledger.jsonl")
+            checkpoint = os.path.join(temp, "quota-checkpoint.json")
+            command = [sys.executable, os.path.join(root, "tools", "quota_router.py"),
+                       "--ledger-path", ledger, "--checkpoint-path", checkpoint]
+            first = subprocess.run(command, cwd=root, text=True, capture_output=True)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            before = open(ledger, encoding="utf-8").read().splitlines()
+            self.assertEqual(len(before), 102)
+            resumed = subprocess.run(command + ["--resume"], cwd=root,
+                                      text=True, capture_output=True)
+            self.assertEqual(resumed.returncode, 0, resumed.stderr)
+            after = open(ledger, encoding="utf-8").read().splitlines()
+            self.assertEqual(after, before)
+            self.assertIn('"ledger_entries_appended": 0', resumed.stdout)
 
     def test_threshold_states_and_handoff(self):
         lanes = default_lanes()
