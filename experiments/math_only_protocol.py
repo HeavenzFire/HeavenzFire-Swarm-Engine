@@ -3,7 +3,7 @@ import re
 
 _ENVELOPE = "P := <S,I,O,C>"
 _PREFIXES = ("S :=", "I :=", "O :=", "C :=")
-_ALLOWED = re.compile(r"^[A-Za-z0-9_.,;:()<>|=+*/^!?&% \[\]-]+$")
+_ALLOWED = re.compile(r"^[A-Za-z0-9_.,;:(){}<>|=+*/^!?&% \[\]-]+$")
 _TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\.[0-9]+)?|!=|<=|>=|->|:=|=>|[(){}\[\],<>|=+*/^!?&%-]")
 _WORD_OPERATORS = {"in", "and", "or", "not", "union"}
 _REFUSAL_MARKERS = (
