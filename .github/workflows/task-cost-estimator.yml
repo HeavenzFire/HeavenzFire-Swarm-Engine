@@ -1,0 +1,26 @@
+name: task-cost-estimator
+on:
+  push:
+    branches:
+      - feat/cost-estimator-20270102
+  pull_request:
+    branches:
+      - feat/cost-estimator-20270102
+permissions:
+  contents: read
+concurrency:
+  group: task-cost-estimator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  receipt-cost-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile estimator
+        run: python -m py_compile tools/cost_estimator.py
+      - name: Estimator and quota-router tests
+        run: python -m unittest -v tests/test_cost_estimator.py tests/test_quota_router.py
