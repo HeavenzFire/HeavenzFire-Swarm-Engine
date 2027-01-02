@@ -22,5 +22,7 @@ jobs:
           python-version: "3.12"
       - name: Compile estimator
         run: python -m py_compile tools/cost_estimator.py
-      - name: Estimator and quota-router tests
-        run: python -m unittest -v tests/test_cost_estimator.py tests/test_quota_router.py
+      - name: Estimator tests
+        run: python -m unittest discover -s tests -p 'test_cost_estimator.py' -v
+      - name: Quota router regression tests
+        run: python -m unittest discover -s tests -p 'test_quota_router.py' -v
