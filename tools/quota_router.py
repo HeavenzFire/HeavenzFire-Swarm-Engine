@@ -43,11 +43,9 @@ class Lane:
         if task.kind not in self.capabilities: return False
         st = self.state(now)
         if st == "exhausted": return False
-        # Muse is coordination-only once it leaves GREEN.
         if self.name == "claude" and task.kind not in CLAUDE_KINDS and st != "green":
             return False
         if task.est_cost <= self.usable: return True
-        # Urgent work may dip into reserve; routine work never does.
         return task.priority >= 8 and task.est_cost <= self.remaining
     def mark_exhausted(self, reset_at):
         self.cooldown_until = reset_at; self.reset_at = reset_at
@@ -73,10 +71,12 @@ def default_lanes():
                 ("gemini", 1000, 0.10), ("perplexity", 500, 0.10)]}
 
 class Router:
-    def __init__(self, lanes=None, max_batch=20):
+    def __init__(self, lanes=None, max_batch=20, dedupe_cache=None):
         self.lanes = lanes or default_lanes()
         self.max_batch = max_batch
         self.ledger = []
+        self.dedupe_cache = dedupe_cache
+
     def _log(self, task, lane_name, decision, before, after, reason, batch_id=None):
         entry = {"ts": round(time.time(), 3), "task_id": task.task_id, "kind": task.kind,
                  "lane": lane_name, "decision": decision, "est_cost": task.est_cost,
@@ -84,13 +84,19 @@ class Router:
                  "batch_id": batch_id, "idempotency_key": task.idempotency_key,
                  "reason": reason}
         self.ledger.append(entry); return entry
+
     def route(self, tasks, now=None):
         """Assign tasks to lanes; returns (batches, deferred). Debits quota."""
         seen, assigned, deferred = {}, [], []
         for task in sorted(tasks, key=lambda t: -t.priority):
-            if task.idempotency_key in seen:
-                self._log(task, seen[task.idempotency_key], "dedupe", None, None,
-                          "identical payload already dispatched")
+            key = task.idempotency_key
+            if key in seen:
+                self._log(task, seen[key], "dedupe", None, None,
+                          "identical payload already dispatched in this batch")
+                continue
+            if self.dedupe_cache is not None and self.dedupe_cache.contains(key):
+                self._log(task, None, "dedupe", None, None,
+                          "persistent idempotency key already accepted")
                 continue
             order = ROUTES.get(task.kind, ["swarm"])
             chosen = next((self.lanes[n] for n in order
@@ -100,8 +106,14 @@ class Router:
                 self._log(task, None, "defer", None, None,
                           "no lane above reserve / all exhausted; wait for reset")
                 continue
+            # Claim immediately before accepting the dispatch. SQLite's unique
+            # constraint serializes competing router processes for the same key.
+            if self.dedupe_cache is not None and not self.dedupe_cache.claim(key, task.task_id):
+                self._log(task, None, "dedupe", None, None,
+                          "persistent idempotency key claimed by a concurrent dispatcher")
+                continue
             before = chosen.remaining; chosen.quota_used += task.est_cost
-            seen[task.idempotency_key] = chosen.name
+            seen[key] = chosen.name
             assigned.append((chosen.name, task))
             self._log(task, chosen.name,
                       "dispatch" if chosen.name == order[0] else "reroute",
@@ -117,6 +129,7 @@ class Router:
                                     "lane": lane_name, "kind": kind,
                                     "task_ids": [t.task_id for t in chunk]})
         return batches, deferred
+
     def handoff(self, goal, branch, head_sha, done, next_steps, deferred, constraints):
         return {"goal": goal, "branch": branch, "head_sha": head_sha, "done": done,
                 "next": next_steps, "deferred_task_ids": [t.task_id for t in deferred],
