@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock
 
 from tools.lane_health import evaluate_probe, healthy_lane_names, probe_configured_lanes, probe_ollama
 
@@ -38,7 +38,7 @@ class LaneHealthTests(unittest.TestCase):
             self.assertFalse(evaluate_probe("lane", response, now=100)["healthy"])
 
     def test_non_loopback_is_refused_without_network(self):
-        opener = unittest.mock.Mock()
+        opener = Mock()
         result = probe_ollama("remote", "https://example.com", opener=opener)
         self.assertFalse(result["healthy"])
         opener.assert_not_called()
