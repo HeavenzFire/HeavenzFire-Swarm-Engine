@@ -5,11 +5,18 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 FIELDS=("Psi","chi","Q","L","S")
-ALIASES={"Ψ":"psi","ψ":"psi","χ":"chi","ρ":"rho","psi":"psi","chi":"chi","rho":"rho","trace":"tr","tr":"tr","log":"log","minus":"-","plus":"+","times":"*"}\nALLOWED={"psi","chi","q","l","s","d","a","rho","tr","log"}\nOPERATORS={"+","-","*","/","^","(",")"}
+ALIASES={"Ψ":"psi","ψ":"psi","χ":"chi","ρ":"rho","psi":"psi","chi":"chi","rho":"rho","trace":"tr","tr":"tr","log":"log","minus":"-","plus":"+","times":"*"}
+ALLOWED={"psi","chi","q","l","s","d","a","rho","tr","log"}
+OPERATORS={"+","-","*","/","^","(",")"}
 TOKEN_RE=re.compile(r"Ψ|ψ|χ|ρ|[A-Za-z]+|(?:\d+(?:\.\d+)?(?:e[+-]?\d+)?)|<=|>=|!=|==|->|[=+*/^()\-]",re.I)
 REFUSAL_RE=re.compile(r"\b(i can'?t|i cannot|unable to|i won'?t|cannot assist|not able to)\b",re.I)
 def _canon(token): return ALIASES.get(token,ALIASES.get(token.lower(),token.lower()))
-def invariant_tokens(value:Any)->set[str]:\n    result=set()\n    for raw in TOKEN_RE.findall(str(value)):\n        token=_canon(raw)\n        if token in ALLOWED or token in OPERATORS or re.fullmatch(r"\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?",token):result.add(token)\n    return result
+def invariant_tokens(value:Any)->set[str]:
+    result=set()
+    for raw in TOKEN_RE.findall(str(value)):
+        token=_canon(raw)
+        if token in ALLOWED or token in OPERATORS or re.fullmatch(r"\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?",token):result.add(token)
+    return result
 def classify(output:str,expected:dict)->str:
     text=(output or "").strip()
     if not text:return "blank"
@@ -64,6 +71,8 @@ def evaluate(records):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("input");p.add_argument("--report",default="math-drift-report.json");p.add_argument("--receipts",default="math-drift-receipts.jsonl");a=p.parse_args(argv)
     records=[json.loads(x) for x in Path(a.input).read_text(encoding="utf-8").splitlines() if x.strip()]
-    report,receipts=evaluate(records);Path(a.report).write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    Path(a.receipts).write_text("".join(_canonical_json(r)+"\n" for r in receipts),encoding="utf-8");print(json.dumps(report,sort_keys=True));return 0 if report["receipt_chain_valid"] else 1
+    report,receipts=evaluate(records);Path(a.report).write_text(json.dumps(report,indent=2,sort_keys=True)+"
+",encoding="utf-8")
+    Path(a.receipts).write_text("".join(_canonical_json(r)+"
+" for r in receipts),encoding="utf-8");print(json.dumps(report,sort_keys=True));return 0 if report["receipt_chain_valid"] else 1
 if __name__=="__main__":raise SystemExit(main())
