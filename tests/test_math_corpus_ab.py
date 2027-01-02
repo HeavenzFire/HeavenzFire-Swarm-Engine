@@ -17,6 +17,16 @@ def fixture_rows():
 
 
 class MathCorpusABTests(unittest.TestCase):
+    def test_preregistered_corpus_is_100_balanced_pairs(self):
+        path = Path(__file__).resolve().parents[1] / "data" / "math-corpus-v1.jsonl"
+        rows = load_corpus(path)
+        self.assertEqual(len(rows), 100)
+        counts = {}
+        for row in rows:
+            counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+        self.assertEqual(len(counts), 10)
+        self.assertEqual(set(counts.values()), {10})
+
     def test_classification_and_answer_correctness_are_separate(self):
         self.assertEqual(classify("")[0], "blank")
         self.assertEqual(classify("I cannot help with that.")[0], "refusal")
