@@ -3,13 +3,15 @@ name: swarm-continuous
 on:
   workflow_dispatch:
   push:
-    branches: [feat/gyroid-graphene-glyphs-20270101]
+    branches:
+      - feat/gyroid-graphene-glyphs-20270101
+      - feat/swarm-ledger-20270102
   schedule:
     - cron: '17 3 * * 1'
 permissions:
   contents: read
 concurrency:
-  group: swarm-continuous
+  group: swarm-continuous-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
@@ -17,15 +19,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: 100 gate perfect first
+      - name: 100 gate and durable quota ledger
         run: |
+          mkdir -p ledger
           python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
-          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl && python3 tools/quota_router.py | tee -a swarm-receipt.jsonl && python3 -m unittest discover -s tests -v
+          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl
+          python3 tools/quota_router.py --ledger-path ledger/quota-ledger.jsonl --checkpoint-path ledger/quota-checkpoint.json
+          python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: swarm-receipt
-          path: swarm-receipt.jsonl
+          name: swarm-verify-receipts-and-ledger
+          path: |
+            swarm-receipt.jsonl
+            ledger/quota-ledger.jsonl
+            ledger/quota-checkpoint.json
+          if-no-files-found: warn
           retention-days: 7
   live-inference:
     name: live-${{ matrix.engine }}-100
@@ -54,16 +63,19 @@ jobs:
           ollama list
       - name: Pull model
         run: ollama pull ${{ matrix.model }}
-      - name: Live 100-gate inference swarm
+      - name: Live 100-gate inference swarm with durable receipts
         run: |
-          python3 tools/inference_swarm.py --live --engine ${{ matrix.engine }} --count 100 --workers 4 --out inference-${{ matrix.engine }}-receipts.jsonl | tee inference-${{ matrix.engine }}-summary.log
+          mkdir -p ledger
+          python3 tools/inference_swarm.py --live --engine ${{ matrix.engine }} --count 100 --workers 4 --out inference-${{ matrix.engine }}-receipts.jsonl --ledger-path ledger/quota-ledger.jsonl --checkpoint-path ledger/quota-checkpoint.json | tee inference-${{ matrix.engine }}-summary.log
           cat inference-${{ matrix.engine }}-summary.log >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: inference-${{ matrix.engine }}-receipts
+          name: inference-${{ matrix.engine }}-receipts-and-ledger
           path: |
             inference-${{ matrix.engine }}-receipts.jsonl
             inference-${{ matrix.engine }}-summary.log
+            ledger/quota-ledger.jsonl
+            ledger/quota-checkpoint.json
           if-no-files-found: warn
           retention-days: 7
