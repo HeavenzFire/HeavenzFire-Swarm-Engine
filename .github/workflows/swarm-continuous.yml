@@ -1,0 +1,69 @@
+name: swarm-continuous
+# Bounded weekly/manual/branch. Zero paid/secrets; local Gemma/Qwen/Llama only, no paid fallback.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/gyroid-graphene-glyphs-20270101]
+  schedule:
+    - cron: '17 3 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: swarm-continuous
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 100 gate perfect first
+        run: |
+          python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
+          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl && python3 tools/quota_router.py | tee -a swarm-receipt.jsonl && python3 -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swarm-receipt
+          path: swarm-receipt.jsonl
+          retention-days: 7
+  live-inference:
+    name: live-${{ matrix.engine }}-100
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: gemma, model: 'gemma3:1b'}
+          - {engine: qwen, model: 'qwen2.5:0.5b'}
+          - {engine: llama, model: 'llama3.2:1b'}
+    env:
+      SWARM_GEMMA_MODEL: ${{ matrix.model }}
+      SWARM_QWEN_MODEL: ${{ matrix.model }}
+      SWARM_LLAMA_MODEL: ${{ matrix.model }}
+      OLLAMA_NUM_PARALLEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and start local Ollama (free, loopback only)
+        run: |
+          host=ollama; curl -fsSL $host.com/install.sh | sh
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do ollama list && break || sleep 2; done
+          ollama list
+      - name: Pull model
+        run: ollama pull ${{ matrix.model }}
+      - name: Live 100-gate inference swarm
+        run: |
+          python3 tools/inference_swarm.py --live --engine ${{ matrix.engine }} --count 100 --workers 4 --out inference-${{ matrix.engine }}-receipts.jsonl | tee inference-${{ matrix.engine }}-summary.log
+          cat inference-${{ matrix.engine }}-summary.log >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inference-${{ matrix.engine }}-receipts
+          path: |
+            inference-${{ matrix.engine }}-receipts.jsonl
+            inference-${{ matrix.engine }}-summary.log
+          if-no-files-found: warn
+          retention-days: 7
