@@ -13,7 +13,7 @@ operators. Report Jaccard distance:
 =\frac{|E\triangle O|}{|E\cup O|}
 \]
 The paired delta is mean(math drift - words drift). Negative favors math;
-positive favors words. This is a lexical invariant-preservation proxy, **not**
+positive favors words. Grouping delimiters are part of the signature; prose fixtures must preserve the trace argument grouping (for example, “trace (rho log rho)”). This is a lexical invariant-preservation proxy, **not**
 proof of semantic equivalence or mathematical correctness. Independent review
 remains necessary.
 
