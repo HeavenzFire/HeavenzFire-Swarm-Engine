@@ -1,11 +1,11 @@
 name: math-drift
 on:
   push:
-    branches: [feat/math-drift-20270102]
-    paths: ["tools/math_drift.py","tests/test_math_drift.py","docs/math-drift-measurement.md",".github/workflows/math-drift.yml"]
+    branches: [feat/math-drift-20270102, feat/math-live-ab-20270102]
+    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md",".github/workflows/math-drift.yml"]
   pull_request:
     branches: [main]
-    paths: ["tools/math_drift.py","tests/test_math_drift.py","docs/math-drift-measurement.md",".github/workflows/math-drift.yml"]
+    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md",".github/workflows/math-drift.yml"]
 permissions:
   contents: read
 concurrency:
@@ -20,5 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run math drift tests
-        run: python3 -m unittest discover -s tests -p 'test_math_drift.py' -v
+      - name: Run math drift and live-runner unit tests
+        run: |
+          python3 -m unittest discover -s tests -p 'test_math_drift.py' -v
+          python3 -m unittest discover -s tests -p 'test_math_ab_inference.py' -v
