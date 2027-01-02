@@ -48,7 +48,7 @@ def ollama_transport(engine, prompt, timeout=120):
 
 class Swarm:
     def __init__(self, engines=None, transport=None):
-        self.engines = sorted(engines or default_engines(), key=lambda e: e.priority)
+        self.engines = sorted(default_engines() if engines is None else engines, key=lambda e: e.priority)
         if not self.engines:
             raise ValueError("at least one inference engine is required")
         self.transport = transport or ollama_transport
