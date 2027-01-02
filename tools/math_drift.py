@@ -71,8 +71,6 @@ def evaluate(records):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("input");p.add_argument("--report",default="math-drift-report.json");p.add_argument("--receipts",default="math-drift-receipts.jsonl");a=p.parse_args(argv)
     records=[json.loads(x) for x in Path(a.input).read_text(encoding="utf-8").splitlines() if x.strip()]
-    report,receipts=evaluate(records);Path(a.report).write_text(json.dumps(report,indent=2,sort_keys=True)+"
-",encoding="utf-8")
-    Path(a.receipts).write_text("".join(_canonical_json(r)+"
-" for r in receipts),encoding="utf-8");print(json.dumps(report,sort_keys=True));return 0 if report["receipt_chain_valid"] else 1
+    report,receipts=evaluate(records);Path(a.report).write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    Path(a.receipts).write_text("".join(_canonical_json(r)+"\n" for r in receipts),encoding="utf-8");print(json.dumps(report,sort_keys=True));return 0 if report["receipt_chain_valid"] else 1
 if __name__=="__main__":raise SystemExit(main())
