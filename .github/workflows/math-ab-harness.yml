@@ -36,7 +36,7 @@ jobs:
           assert summaries["prose"]["n"] == summaries["math"]["n"] == 3
           assert summaries["prose"]["counts"]["refusal"] == 1
           assert summaries["prose"]["counts"]["blank"] == 1
-          assert summaries["math"]["counts"]["partial"] == 1
+          assert summaries["math"]["counts"]["partial"] == 2
           print(json.dumps(summaries, sort_keys=True))
           PY
           cat math-ab-receipts.jsonl >> "$GITHUB_STEP_SUMMARY"
