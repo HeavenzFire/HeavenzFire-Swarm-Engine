@@ -70,6 +70,7 @@ jobs:
     if: false
     name: Pre-Flight Credential & Matrix Safety Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       shards_json: ${{ steps.plan.outputs.shards_json }}
       shard_count: ${{ steps.plan.outputs.shard_count }}
@@ -77,10 +78,10 @@ jobs:
       run_id: ${{ steps.plan.outputs.run_id }}
     steps:
       - name: Checkout target branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
 
@@ -121,6 +122,7 @@ jobs:
     name: Gemini Shard ${{ matrix.shard }}
     needs: preflight
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 64
@@ -128,10 +130,10 @@ jobs:
         shard: ${{ fromJson(needs.preflight.outputs.shards_json) }}
     steps:
       - name: Checkout target branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
 
@@ -159,7 +161,7 @@ jobs:
 
       - name: Upload immutable WAL receipts, DLQ, and manifest artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: gemini-canary-shard-${{ matrix.shard }}-${{ needs.preflight.outputs.run_id }}
           path: .canary-out/shard-${{ matrix.shard }}/
