@@ -40,7 +40,7 @@ def _validate_expression(expression):
     if not isinstance(expression, str) or not expression.strip():
         raise ValueError("expression must be a non-empty string")
     expression = expression.strip()
-    if "\\n" in expression or "\\r" in expression or not _ALLOWED.fullmatch(expression):
+    if "\n" in expression or "\r" in expression or not _ALLOWED.fullmatch(expression):
         raise ValueError("expression contains a non-wire character")
     if any(token in expression for token in ("#", '"', "'", "`")):
         raise ValueError("comments and quoted prose are not permitted")
