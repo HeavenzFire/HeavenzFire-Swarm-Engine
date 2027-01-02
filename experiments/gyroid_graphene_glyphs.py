@@ -80,7 +80,7 @@ def encode_book(data: bytes):
     if not isinstance(data, bytes):
         raise TypeError("book data must be bytes")
     payload = len(data).to_bytes(8, "big") + hashlib.sha256(data).digest() + data
-    payload += b"\\x00" * ((-len(payload)) % 3)
+    payload += b"\x00" * ((-len(payload)) % 3)
     glyphs = []
     for offset in range(0, len(payload), 3):
         value = int.from_bytes(payload[offset:offset + 3], "big")
