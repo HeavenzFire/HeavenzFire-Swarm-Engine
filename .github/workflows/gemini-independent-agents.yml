@@ -3,11 +3,6 @@ name: HeavenzFire Independent Gemini Agents (Main Promotion Ready)
 on:
   pull_request:
     branches: [main]
-  push:
-    branches:
-      - hardbake/swarm-engine-bootstrap-20261230
-      - fix/gemini-workflow-expression-arithmetic-20270101
-      - fix/failed-workflows-20270102
   workflow_dispatch:
     inputs:
       approve_live_inference:
