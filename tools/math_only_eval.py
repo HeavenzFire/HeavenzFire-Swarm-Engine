@@ -28,7 +28,7 @@ def main():
         "prompt_set_sha256": args.prompt_set_sha256,
         "receipt_sha256": digest.hexdigest(),
         "classification": "MOP/1-validator+refusal-marker-proxy",
-        "live_inference": True,
+        "input_provenance": "not-verified-by-evaluator",
     })
     print(json.dumps(summary, sort_keys=True))
     return 0
