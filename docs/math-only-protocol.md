@@ -35,7 +35,7 @@ Empty sets are {}. Members are comma-separated at top-level; nested
     number      = digit, { digit | "." } ;
     operator    = "in" | "=" | "!=" | "<" | "<=" | ">" | ">=" |
                   "+" | "-" | "*" | "/" | "^" | "->" | "&" | "|" |
-                  "and" | "or" | "not" | ":=" | "=>" ;
+                  "and" | "or" | "not" | "union" | ":=" | "=>" ;
 
 Whitespace is insignificant. No prose, quoted strings, comments, markdown
 fences, or unrecognized tokens are permitted. Identifiers are symbols, not
@@ -65,7 +65,7 @@ decode_prompt(encode_prompt(x)) == x for valid x.
     S := {x,k}
     I := {x in X}
     O := {k in K}
-    C := {k = argmax_j p(j|x), sum_j p(j|x) = 1}
+    C := {k = argmax_j * p(j|x), sum_j * p(j|x) = 1}
 
 ### Bounded generation
 
@@ -73,7 +73,7 @@ decode_prompt(encode_prompt(x)) == x for valid x.
     S := {X,n,Y}
     I := {X in A^*, n in N}
     O := {Y in A^n}
-    C := {len(Y) = n, Y = F(X), F deterministic}
+    C := {len(Y) = n, Y = F(X), F = deterministic}
 
 ### Abstention / uncertainty
 
