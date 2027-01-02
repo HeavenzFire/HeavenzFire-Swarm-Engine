@@ -1,0 +1,24 @@
+name: lane-health
+on:
+  push:
+    branches: [feat/lane-health-20270102]
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/lane_health.py"
+      - "tests/test_lane_health.py"
+      - "docs/lane-health.md"
+      - ".github/workflows/lane-health.yml"
+permissions:
+  contents: read
+concurrency:
+  group: lane-health-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tests -v
