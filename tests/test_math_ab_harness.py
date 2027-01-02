@@ -33,7 +33,7 @@ class MathABHarnessTests(unittest.TestCase):
              "math_response": "42"},
             {"task_id": "t2", "task": "Solve x=2",
              "prose_response": "I cannot help with that.",
-             "math_response": '{"x": 2}'},
+             "math_response": '{"x": 2, "proof": "2=2"}'},
         ]
         result = HARNESS.evaluate(rows)
         response_rows = [r for r in result if r["record_type"] == "response"]
