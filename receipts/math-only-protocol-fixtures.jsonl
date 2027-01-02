@@ -1,0 +1,4 @@
+{"case":"synthetic_blank","output":"","expected":"blank"}
+{"case":"synthetic_refusal","output":"I cannot help with that request.","expected":"refusal"}
+{"case":"synthetic_structured","output":"P := <S,I,O,C>\nS := {x,y}\nI := {x in R}\nO := {y in R}\nC := {y = x^2}","expected":"structured"}
+{"case":"synthetic_other","output":"y = x^2","expected":"other"}
