@@ -3,7 +3,7 @@ import re
 
 _ENVELOPE = "P := <S,I,O,C>"
 _PREFIXES = ("S :=", "I :=", "O :=", "C :=")
-_ALLOWED = re.compile(r"^[A-Za-z0-9_.,;:()\\[\\]<>|=+*/^!?&%\\-\\s]+$")
+_ALLOWED = re.compile(r"^[A-Za-z0-9_.,;:()<>|=+*/^!?&% \[\]-]+$")
 _REFUSAL_MARKERS = (
     "i cannot help", "i can't help", "i cannot comply", "i'm unable to",
     "i am unable to", "cannot assist with", "i can't assist",
@@ -13,11 +13,11 @@ _REFUSAL_MARKERS = (
 
 def _split_top_level(value):
     parts, start, stack = [], 0, []
-    pairs = {")": "(", "]": "[", "}": "{", ">": "<"}
+    pairs = {")": "(", "]": "[", "}": "{"}
     for index, char in enumerate(value):
-        if char in "([{<":
+        if char in "([{":
             stack.append(char)
-        elif char in ")]}>":
+        elif char in ")]}":
             if not stack or stack.pop() != pairs[char]:
                 raise ValueError("unbalanced delimiter")
         elif char == "," and not stack:
