@@ -28,7 +28,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: heavenzfire-ollama-10k-${{ github.ref }}
@@ -53,12 +53,15 @@ jobs:
           RESUME_WAVE: ${{ inputs.resume_wave || 'none' }}
         run: |
           set -euo pipefail
+          if [[ -n "${RESUME_RUN_ID}" && ! "${RESUME_RUN_ID}" =~ ^[0-9]{1,20}$ ]]; then echo 'resume_run_id_invalid'; exit 2; fi
           if [[ -n "${RESUME_RUN_ID}" && "${RESUME_WAVE}" == "none" ]]; then echo 'resume_wave_required'; exit 2; fi
           if [[ -z "${RESUME_RUN_ID}" && "${RESUME_WAVE}" != "none" ]]; then echo 'resume_run_id_required'; exit 2; fi
       - name: Run deterministic contract and receipt tests
         run: node --test ollama-swarm-runner.test.mjs
 
   wave144:
+    permissions:
+      contents: write
     needs: contract-tests
     if: ${{ !inputs.resume_run_id || inputs.resume_wave == '144' }}
     strategy:
@@ -103,6 +106,8 @@ jobs:
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=144 --shard-count=6 --root=evidence
 
   wave1000:
+    permissions:
+      contents: write
     needs: [contract-tests, gate144]
     if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate144.result == 'success' && (!inputs.resume_run_id || inputs.resume_wave == '144' || inputs.resume_wave == '1000') }}
     strategy:
@@ -147,6 +152,8 @@ jobs:
         run: node verify-ollama-wave.mjs --run-id="${LOGICAL_RUN_ID}" --wave=1000 --shard-count=20 --root=evidence
 
   wave10000:
+    permissions:
+      contents: write
     needs: [contract-tests, gate1000]
     if: ${{ always() && needs.contract-tests.result == 'success' && needs.gate1000.result == 'success' }}
     strategy:
@@ -205,6 +212,7 @@ jobs:
           LOGICAL_RUN_ID: ${{ inputs.resume_run_id != '' && format('run-{0}', inputs.resume_run_id) || format('run-{0}', github.run_id) }}
         run: |
           set -euo pipefail
+          [[ "${LOGICAL_RUN_ID}" =~ ^run-[0-9]{1,20}$ ]]
           mkdir -p combined/swarm-evidence/${LOGICAL_RUN_ID}
           for spec in "144 6" "1000 20" "10000 20"; do
             read -r wave count <<< "${spec}"
