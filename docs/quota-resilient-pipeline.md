@@ -59,16 +59,23 @@ rerouted or deferred, never forced.
 
 ## GitHub ledger
 
-Append-only JSONL (ledger/quota-ledger.jsonl in production; prototype emits
-entries in-memory). One entry per routing decision:
+Append-only, hash-chained JSONL at ledger/quota-ledger.jsonl. The checked-in
+genesis record anchors the chain; quota_router appends routing decisions and
+the live inference runner appends sanitized engine receipts. Each append is
+fsynced and verified against the previous hash. The companion checkpoint is
+an atomically replaced snapshot anchored to a verified ledger hash. One entry
+per routing decision:
 
     {ts, task_id, kind, lane, decision: dispatch|defer|reroute,
      est_cost, quota_remaining_before, quota_remaining_after,
      reserve_fraction, batch_id, idempotency_key, reason}
 
-Actions artifacts hold receipts (see swarm-continuous live-inference jobs:
-100 receipts/engine with latency and throughput). Ledger + receipts make every
-quota spend auditable and replayable without re-running inference.
+The swarm-continuous workflow uploads the ledger and checkpoint as Actions
+artifacts with 7-day retention. Artifacts are per-run evidence and are not
+automatically committed back to the branch. The hash chain detects mutation
+or truncation; checkpoint restore skips already dispatched idempotency keys
+and successful inference shards. Failed/missing inference shards remain
+eligible for resume.
 
 ## Handoff packet
 
@@ -88,8 +95,12 @@ The only context a seat needs to resume (committed to the branch):
 
 ## Prototype
 
-tools/quota_router.py implements thresholds, capability routing, batching,
-dedupe, ledger entries, and handoff packets (pure stdlib, no network).
-tests/test_quota_router.py covers reserve enforcement, reroute on exhaustion,
-batching/dedupe, and handoff shape. Wiring real lane clients is a later phase
-and must use each provider's legitimate API/account only.
+tools/quota_ledger.py implements append-only hash-chained writes, verification,
+sanitized inference receipts, and checkpoint anchoring. tools/quota_router.py
+implements thresholds, capability routing, batching, dedupe, ledger entries,
+and resume packets (pure stdlib, no network). tools/inference_swarm.py can
+resume from successful shard receipts. Tests cover chain integrity, tampering,
+checkpoint anchoring, router idempotent resume, inference resume, reserve
+enforcement, reroute on exhaustion, batching/dedupe, and handoff shape. Wiring
+real external lane clients remains a later phase and must use each provider's
+legitimate API/account only.
