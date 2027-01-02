@@ -3,13 +3,15 @@ name: swarm-continuous
 on:
   workflow_dispatch:
   push:
-    branches: [feat/gyroid-graphene-glyphs-20270101]
+    branches:
+      - feat/gyroid-graphene-glyphs-20270101
+      - fix/security-audit-20270102
   schedule:
     - cron: '17 3 * * 1'
 permissions:
   contents: read
 concurrency:
-  group: swarm-continuous
+  group: swarm-continuous-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
@@ -17,10 +19,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: 100 gate perfect first
+        shell: bash
         run: |
+          set -euo pipefail
           python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
-          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl && python3 tools/quota_router.py | tee -a swarm-receipt.jsonl && python3 -m unittest discover -s tests -v
+          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl
+          python3 tools/quota_router.py | tee -a swarm-receipt.jsonl
+          python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,18 +54,35 @@ jobs:
       OLLAMA_NUM_PARALLEL: '4'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install and start local Ollama (free, loopback only)
+        shell: bash
         run: |
-          host=ollama; curl -fsSL $host.com/install.sh | sh
+          set -euo pipefail
+          installer="$RUNNER_TEMP/ollama-install.sh"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$installer" https://ollama.com/install.sh
+          test -s "$installer"
+          bash "$installer"
+          rm -f "$installer"
           nohup ollama serve > ollama.log 2>&1 &
-          for i in $(seq 1 30); do ollama list && break || sleep 2; done
-          ollama list
+          ready=0
+          for _ in $(seq 1 30); do
+            if ollama list >/dev/null 2>&1; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" -eq 1 || { echo "::error::Ollama did not become ready"; exit 1; }
       - name: Pull model
-        run: ollama pull ${{ matrix.model }}
-      - name: Live 100-gate inference swarm
+        shell: bash
         run: |
-          python3 tools/inference_swarm.py --live --engine ${{ matrix.engine }} --count 100 --workers 4 --out inference-${{ matrix.engine }}-receipts.jsonl | tee inference-${{ matrix.engine }}-summary.log
-          cat inference-${{ matrix.engine }}-summary.log >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          ollama pull "${{ matrix.model }}"
+      - name: Live 100-gate inference swarm
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/inference_swarm.py --live --engine "${{ matrix.engine }}" --count 100 --workers 4 --out "inference-${{ matrix.engine }}-receipts.jsonl" | tee "inference-${{ matrix.engine }}-summary.log"
+          cat "inference-${{ matrix.engine }}-summary.log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
