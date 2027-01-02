@@ -1,0 +1,32 @@
+name: math-corpus
+on:
+  push:
+    branches: [feat/math-corpus-20270102]
+permissions:
+  contents: read
+concurrency:
+  group: math-corpus-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate corpus and receipt contract
+        run: |
+          python -m unittest tests.test_math_corpus -v
+          python -m experiments.math_corpus --receipts math-corpus-receipts.jsonl --summary math-corpus-summary.json
+      - name: Publish deterministic receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: math-corpus-receipts
+          path: |
+            math-corpus-receipts.jsonl
+            math-corpus-summary.json
+          if-no-files-found: error
+          retention-days: 14
