@@ -1,0 +1,34 @@
+name: receipt-integrity
+on:
+  push:
+    branches:
+      - feat/receipt-schema-20270102
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+concurrency:
+  group: receipt-integrity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  receipt-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Receipt schema and tamper tests
+        run: python -m unittest tests.test_receipt_integrity -v
+      - name: Seal and independently verify mixed JSONL receipts
+        shell: bash
+        run: |
+          cat > /tmp/swarm-receipts.jsonl <<'EOF'
+          {"seed":0,"kind":"glyph","ok":true,"detail":"bytes=0"}
+          INFERENCE_SWARM_100_GATE {"receipts":100,"engines":{"gemma":34,"qwen":33,"llama":33},"paid_usd":0}
+          QUOTA_ROUTER_GATE {"batches":5,"deferred":0,"ledger_entries":102,"lanes":{"swarm":"green"}}
+          EOF
+          python tools/receipt_integrity.py --seal /tmp/swarm-receipts.jsonl --output /tmp/swarm-receipts.sealed.jsonl
+          python tools/receipt_integrity.py --verify /tmp/swarm-receipts.sealed.jsonl
