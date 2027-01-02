@@ -60,6 +60,16 @@ class MathOnlyProtocolTests(unittest.TestCase):
         self.assertAlmostEqual(sum(result[k] for k in (
             "structured_rate", "blank_rate", "refusal_rate", "other_rate")), 1.0)
 
+    def test_metrics_grouped_by_prompt_variant(self):
+        result = evaluate_outputs([
+            {"variant": "baseline", "output": "y = x^2"},
+            {"variant": "math_only", "output": self.wire},
+            {"variant": "math_only", "output": ""},
+        ])
+        self.assertEqual(result["by_variant"]["baseline"]["other"], 1)
+        self.assertEqual(result["by_variant"]["math_only"]["structured"], 1)
+        self.assertEqual(result["by_variant"]["math_only"]["blank"], 1)
+
     def test_empty_metrics(self):
         result = evaluate_outputs([])
         self.assertEqual(result["attempted"], 0)
