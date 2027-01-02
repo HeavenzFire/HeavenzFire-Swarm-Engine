@@ -47,6 +47,7 @@ class HandoffCliTests(unittest.TestCase):
         self.assertEqual(summary["decision_counts"], {"defer": 1, "dispatch": 1, "reroute": 1})
         self.assertEqual(summary["lanes"]["swarm"]["last_remaining"], 98)
         self.assertEqual(len(summary["tail"]), 2)
+        self.assertEqual(handoff_cli.summarize_ledger(entries, tail_size=0)["tail"], [])
 
     def test_packet_contains_git_state_constraints_and_ledger(self):
         git_state = {
@@ -104,7 +105,12 @@ class HandoffCliTests(unittest.TestCase):
             subprocess.run(["git", "add", "tracked.txt"], cwd=root, check=True)
             subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
             (root / "untracked.txt").write_text("pending", encoding="utf-8")
+            subprocess.run(
+                ["git", "remote", "add", "origin", "https://github.com/HeavenzFire/HeavenzFire-Swarm-Engine.git"],
+                cwd=root, check=True,
+            )
             state = handoff_cli.collect_git_state(root)
+            self.assertEqual(state["repo"], "HeavenzFire/HeavenzFire-Swarm-Engine")
             self.assertEqual(state["branch"], "feat/handoff-test")
             self.assertEqual(len(state["head_sha"]), 40)
             self.assertEqual(state["dirty_files"], ["untracked.txt"])
