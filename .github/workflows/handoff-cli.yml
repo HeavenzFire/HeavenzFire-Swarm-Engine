@@ -1,0 +1,35 @@
+name: handoff-cli
+on:
+  push:
+    branches: [feat/handoff-cli-20270102]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: handoff-cli-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile CLI
+        run: python -m py_compile tools/handoff_cli.py
+      - name: Run repository unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Build packet from checkout Git state
+        run: |
+          python tools/handoff_cli.py \
+            --goal "CI handoff packet smoke test" \
+            --done "repository unit tests completed" \
+            --next "review branch CI result" \
+            --constraint "branch-only; no merge" \
+            --json-out "$RUNNER_TEMP/handoff.json" \
+            --markdown-out "$RUNNER_TEMP/handoff.md"
+          python -c "import json, os; p=json.load(open(os.path.join(os.environ['RUNNER_TEMP'],'handoff.json'))); assert p['branch'] == 'feat/handoff-cli-20270102'; assert len(p['head_sha']) == 40; assert p['working_tree']['clean']"
