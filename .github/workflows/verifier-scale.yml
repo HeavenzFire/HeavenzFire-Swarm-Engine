@@ -26,4 +26,4 @@ jobs:
       - name: Verify 1000 deterministic seeds
         run: python3 tools/swarm_verifier.py --seeds 1000
       - name: Run scale regression tests
-        run: python3 -m unittest tests/test_swarm_verifier_scale.py -v
+        run: python3 -m unittest discover -s tests -p 'test_swarm_verifier_scale.py' -v
