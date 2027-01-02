@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provision and smoke-test Llama 3.1 through an already-running Ollama service.
+"""Provision and smoke-test Llama 3.1 through a loopback-only Ollama service.
 
 This runs on a deployment host, not in GitHub Actions. It downloads model
 weights from Ollama at execution time; it never writes weights into this repo.
@@ -11,10 +11,29 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 BASE = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
 PROMPT = "Reply with exactly: HEAVENZFIRE_LLAMA31_OK"
+
+
+def validate_loopback_base(value: str) -> str:
+    parsed = urlparse(value)
+    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+        raise ValueError("OLLAMA_HOST must be an unauthenticated loopback HTTP URL")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("OLLAMA_HOST has an invalid port") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("OLLAMA_HOST has an invalid port")
+    return value.rstrip("/")
+
+
+BASE = validate_loopback_base(BASE)
 
 
 def request(path: str, payload: dict | None = None, timeout: int = 3600):
@@ -26,7 +45,7 @@ def request(path: str, payload: dict | None = None, timeout: int = 3600):
 
 
 def main() -> int:
-    print(f"[1/3] Pulling {MODEL} from Ollama at {BASE}")
+    print(f"[1/3] Pulling {MODEL} from loopback Ollama")
     req = urllib.request.Request(
         BASE + "/api/pull",
         data=json.dumps({"name": MODEL, "stream": True}).encode("utf-8"),
@@ -77,7 +96,7 @@ def main() -> int:
         output = (result.get("response") or "").strip()
         if not output:
             raise RuntimeError("empty generation")
-        print(f"PASS: model={MODEL}; response={output!r}")
+        print(f"PASS: model={MODEL}; response_nonempty=true")
         print("NOTE: independent reasoning-quality review is a separate gate.")
         return 0
     except (urllib.error.URLError, TimeoutError, RuntimeError, json.JSONDecodeError) as exc:
