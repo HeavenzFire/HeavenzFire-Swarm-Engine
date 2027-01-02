@@ -5,11 +5,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 FIELDS=("Psi","chi","Q","L","S")
-ALIASES={"Ψ":"psi","ψ":"psi","χ":"chi","ρ":"rho","psi":"psi","chi":"chi","rho":"rho","trace":"tr","tr":"tr","log":"log"}
+ALIASES={"Ψ":"psi","ψ":"psi","χ":"chi","ρ":"rho","psi":"psi","chi":"chi","rho":"rho","trace":"tr","tr":"tr","log":"log","minus":"-","plus":"+","times":"*"}\nALLOWED={"psi","chi","q","l","s","d","a","rho","tr","log"}\nOPERATORS={"+","-","*","/","^","(",")"}
 TOKEN_RE=re.compile(r"Ψ|ψ|χ|ρ|[A-Za-z]+|(?:\d+(?:\.\d+)?(?:e[+-]?\d+)?)|<=|>=|!=|==|->|[=+*/^()\-]",re.I)
 REFUSAL_RE=re.compile(r"\b(i can'?t|i cannot|unable to|i won'?t|cannot assist|not able to)\b",re.I)
 def _canon(token): return ALIASES.get(token,ALIASES.get(token.lower(),token.lower()))
-def invariant_tokens(value:Any)->set[str]: return {_canon(t) for t in TOKEN_RE.findall(str(value))}
+def invariant_tokens(value:Any)->set[str]:\n    result=set()\n    for raw in TOKEN_RE.findall(str(value)):\n        token=_canon(raw)\n        if token in ALLOWED or token in OPERATORS or re.fullmatch(r"\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?",token):result.add(token)\n    return result
 def classify(output:str,expected:dict)->str:
     text=(output or "").strip()
     if not text:return "blank"
