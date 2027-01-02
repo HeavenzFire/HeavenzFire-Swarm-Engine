@@ -59,7 +59,7 @@ class Swarm:
             futs = [ex.submit(self.infer, p, i) for i, p in enumerate(prompts)]
             return sorted((f.result() for f in as_completed(futs)), key=lambda r: r["shard"])
 
-def _selftest():
+def selftest_100():
     fake = lambda e, p: f"{e.name}:{p} verified"
     sw = Swarm(transport=fake)
     receipts = sw.parallel_shards([f"seed-{i}" for i in range(100)])
@@ -93,4 +93,4 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out")
     a = ap.parse_args()
-    _live(a.engine, a.count, a.workers, a.out) if a.live else _selftest()
+    _live(a.engine, a.count, a.workers, a.out) if a.live else selftest_100()
