@@ -1,3 +1,5 @@
+import { computeExponentialBackoffMs } from './retryPolicy.ts';
+
 export type ProviderKind = 'gemini' | 'ollama' | 'llamacpp' | 'openai-compat';
 
 export type AdmissionStatus = 'unverified' | 'probing' | 'admitted' | 'degraded' | 'offline';
@@ -994,11 +996,14 @@ export function computeBackoffMs(
   jitterRatio = 0.2,
   randomFn: () => number = Math.random
 ): number {
-  const safeAttempt = Math.max(1, Math.floor(attempt));
-  const exp = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, safeAttempt - 1));
-  const jitterSpan = exp * Math.max(0, Math.min(0.5, jitterRatio));
-  const offset = (randomFn() * 2 - 1) * jitterSpan;
-  return Math.max(50, Math.round(exp + offset));
+  return Math.max(
+    50,
+    computeExponentialBackoffMs(
+      attempt,
+      { baseDelayMs, maxDelayMs, jitterRatio },
+      randomFn
+    )
+  );
 }
 
 export function computeAdmittedCapacity(
