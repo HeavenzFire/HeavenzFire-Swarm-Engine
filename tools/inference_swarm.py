@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from quota_ledger import append_swarm_receipt, write_checkpoint
+from quota_ledger import append_swarm_receipt, load_checkpoint, verify_ledger, write_checkpoint
 
 
 @dataclass(frozen=True)
@@ -98,44 +98,70 @@ def selftest_100():
         {"receipts": 100, "engines": counts, "paid_usd": 0}))
 
 
-def _live(engine_name, count, workers, out_path, ledger_path=None, checkpoint_path=None):
+def _live(engine_name, count, workers, out_path, ledger_path=None,
+          checkpoint_path=None, resume=False):
     engines = [engine for engine in default_engines()
                if not engine_name or engine.name == engine_name]
     assert engines, f"unknown engine: {engine_name}"
     swarm = Swarm(engines=engines)
     prompts = [f"swarm-seed-{index}: reply with one short verified token."
                for index in range(count)]
+    completed = set()
+    latest = {}
+    if resume:
+        if not ledger_path or not checkpoint_path:
+            raise ValueError("--resume requires --ledger-path and --checkpoint-path")
+        checkpoint = load_checkpoint(checkpoint_path, ledger_path)
+        state = checkpoint.get("state", {})
+        if state.get("mode") != "live_inference" or state.get("engine") != engine_name:
+            raise ValueError("checkpoint does not match this inference lane")
+        if state.get("count") != count:
+            raise ValueError("checkpoint count does not match requested shard count")
+        verified = verify_ledger(ledger_path)
+        for event in verified["records"]:
+            if event.get("event_type") == "swarm_receipt" and event.get("engine") == engine_name:
+                latest[event["shard"]] = event
+        completed = {shard for shard, receipt in latest.items() if receipt.get("ok")}
+    pending = [index for index in range(count) if index not in completed]
     started = time.time()
-    receipts = swarm.parallel_shards(prompts, max_workers=workers)
+    if ledger_path and checkpoint_path:
+        write_checkpoint(checkpoint_path, ledger_path, {
+            "mode": "live_inference", "engine": engine_name, "count": count,
+            "completed_shards": sorted(completed), "pending_shards": pending,
+        })
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {executor.submit(swarm.infer, prompts[index], index): index
+                   for index in pending}
+        for future in as_completed(futures):
+            receipt = future.result()
+            latest[receipt["shard"]] = receipt
+            if ledger_path:
+                append_swarm_receipt(ledger_path, receipt)
+            if receipt["ok"]:
+                completed.add(receipt["shard"])
+            if ledger_path and checkpoint_path:
+                write_checkpoint(checkpoint_path, ledger_path, {
+                    "mode": "live_inference", "engine": engine_name, "count": count,
+                    "completed_shards": sorted(completed),
+                    "pending_shards": [i for i in range(count) if i not in completed],
+                })
     elapsed = time.time() - started
+    receipts = [latest[index] for index in sorted(latest)]
     if out_path:
         with open(out_path, "w", encoding="utf-8") as stream:
             for receipt in receipts:
                 stream.write(json.dumps(receipt) + "\n")
-    if ledger_path:
-        completed = []
-        for receipt in receipts:
-            append_swarm_receipt(ledger_path, receipt)
-            if receipt["ok"]:
-                completed.append(receipt["shard"])
-            if checkpoint_path:
-                write_checkpoint(checkpoint_path, ledger_path, {
-                    "mode": "live_inference",
-                    "engine": engine_name,
-                    "completed_shards": completed[:],
-                    "pending_shards": [i for i in range(count) if i not in completed],
-                })
     summary = {"mode": "live", "receipts": len(receipts),
-               "ok": sum(receipt["ok"] for receipt in receipts),
+               "ok": sum(bool(receipt.get("ok")) for receipt in receipts),
                "engines": {name: stats["ok"] for name, stats in swarm.stats.items()},
                "models": {engine.name: engine.model for engine in engines},
                "workers": workers, "elapsed_s": round(elapsed, 3),
-               "receipts_per_s": round(len(receipts) / elapsed, 4) if elapsed else 0,
+               "receipts_per_s": round(len(pending) / elapsed, 4) if elapsed else 0,
                "chars": sum(receipt.get("chars", 0) for receipt in receipts),
-               "paid_usd": 0, "ledger_path": ledger_path}
+               "paid_usd": 0, "ledger_path": ledger_path,
+               "resumed": resume, "pending_shards": [i for i in range(count) if i not in completed]}
     print("LIVE_INFERENCE_GATE", json.dumps(summary, sort_keys=True))
     assert summary["ok"] == count, summary
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -146,11 +172,12 @@ if __name__ == "__main__":
     parser.add_argument("--out")
     parser.add_argument("--ledger-path")
     parser.add_argument("--checkpoint-path")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if args.live:
         if args.checkpoint_path and not args.ledger_path:
             parser.error("--checkpoint-path requires --ledger-path")
         _live(args.engine, args.count, args.workers, args.out,
-              args.ledger_path, args.checkpoint_path)
+              args.ledger_path, args.checkpoint_path, args.resume)
     else:
         selftest_100()
