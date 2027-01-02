@@ -4,7 +4,7 @@ Both arms receive the same invariant contract:
 \[
 I=(\Psi,\chi,Q,L,S),\quad L=D-A,\quad S=-\operatorname{Tr}(\rho\log\rho)
 \]
-Only prompt encoding changes between \`math\` and \`words\`.
+Only prompt encoding changes between `math` and `words`. Q is validated as an integer. The full expected invariant object must match exactly across both arms for each task ID.
 
 For each output, extract invariant identifiers, numeric literals, and math
 operators. Report Jaccard distance:
@@ -18,20 +18,20 @@ proof of semantic equivalence or mathematical correctness. Independent review
 remains necessary.
 
 Each arm reports blank, refusal, structured, and partial rates. Structured
-requires valid JSON with an \`invariants\` object containing all five fields.
+requires valid JSON with an `invariants` object containing all five fields.
 Blank/refusal are never structured successes. Unpaired tasks are reported and
 excluded from the paired delta.
 
-JSONL rows contain \`task_id\`, \`arm\` (\`math\` or \`words\`), \`expected\`, and \`output\`.
+JSONL rows contain `task_id`, `arm` (`math` or `words`), `expected`, and `output`.
 Use one task ID for both arms. Keep model, sampling, system instructions,
 decoding budget and evaluation contract fixed. Randomize arm order when live
 inference is separately authorized.
 
 Run:
-\`\`\`sh
+```sh
 python3 -m unittest discover -s tests -p 'test_math_drift.py' -v
 python3 tools/math_drift.py input.jsonl --report report.json --receipts receipts.jsonl
-\`\`\`
+```
 
 Each input row yields a SHA-256 chained receipt. The first previous hash is 64
 zeroes; each next receipt hashes its canonical payload including the previous
