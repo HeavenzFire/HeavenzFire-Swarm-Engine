@@ -1,0 +1,32 @@
+name: batch-scheduler-ci
+
+on:
+  push:
+    branches:
+      - feat/batch-scheduler-20270102
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-scheduler-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quota-aware-scheduler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run deterministic swarm verifier
+        run: python tools/swarm_verifier.py
+      - name: Run quota router gate
+        run: python tools/quota_router.py
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
