@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: glyph-geometry-${{ github.ref }}
+  group: glyph-geometry-\${{ github.ref }}
   cancel-in-progress: true
 jobs:
   geometry-tests:
@@ -20,5 +20,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install pytest
       - name: Run geometry invariants and codec tests
         run: python -m pytest -q tests/test_gyroid_graphene_glyphs.py
