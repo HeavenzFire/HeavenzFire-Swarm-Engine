@@ -177,6 +177,9 @@ def _live(engine_name, count, workers, num_predict, out_path):
         "models": {e.name: e.model for e in configured},
         "elapsed_s": round(elapsed, 6),
         "receipts_per_s": round(len(receipts) / elapsed, 6) if elapsed else 0,
+        "aggregate_generation_tokens_per_s": round(
+            sum(r["eval_count"] for r in receipts if r["ok"]) / elapsed, 4
+        ) if elapsed else 0,
         "paid_usd": 0,
     })
     print("LIVE_INFERENCE_GATE", json.dumps(summary, sort_keys=True))
@@ -197,13 +200,20 @@ def _benchmark_sweep(engine_name, count, out_path):
             ]
             if not configured:
                 raise ValueError(f"unknown engine: {engine_name}")
-            prompts = [f"throughput-{i}: return one short token." for i in range(count)]
+            prompts = [
+                f"Write approximately {num_predict} tokens explaining why reproducible "
+                f"benchmarks matter. Keep the response coherent. Sample {i}."
+                for i in range(count)
+            ]
             swarm, receipts, elapsed = _run_batch(configured, prompts, workers)
             summary = summarize(receipts, workers, num_predict)
             summary.update({
                 "mode": "live", "engine": engine_name,
                 "model": configured[0].model, "elapsed_s": round(elapsed, 6),
                 "receipts_per_s": round(len(receipts) / elapsed, 6) if elapsed else 0,
+                "aggregate_generation_tokens_per_s": round(
+                    sum(r["eval_count"] for r in receipts if r["ok"]) / elapsed, 4
+                ) if elapsed else 0,
                 "paid_usd": 0,
             })
             summaries.append(summary)
@@ -218,11 +228,11 @@ def _benchmark_sweep(engine_name, count, out_path):
             for receipt in all_receipts:
                 output_file.write(json.dumps(receipt, sort_keys=True) + "\n")
     valid = [s for s in summaries if s["failed"] == 0]
-    best = max(valid, key=lambda s: s["receipts_per_s"], default=None)
+    best = max(valid, key=lambda s: s["aggregate_generation_tokens_per_s"], default=None)
     print("THROUGHPUT_SWEEP", json.dumps({
         "engine": engine_name, "configurations": len(summaries),
         "requests_per_configuration": count,
-        "best_by_receipts_per_s": best,
+        "best_by_aggregate_generation_tokens_per_s": best,
         "results": summaries, "paid_usd": 0,
     }, sort_keys=True))
     if len(valid) != len(summaries):
