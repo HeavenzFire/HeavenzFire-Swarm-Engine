@@ -105,11 +105,11 @@ def selftest_100():
 
 
 def _live(engine_name, count, workers, out_path, ledger_path=None,
-          checkpoint_path=None, resume=False):
+          checkpoint_path=None, resume=False, transport=None):
     engines = [engine for engine in default_engines()
                if not engine_name or engine.name == engine_name]
     assert engines, f"unknown engine: {engine_name}"
-    swarm = Swarm(engines=engines)
+    swarm = Swarm(engines=engines, transport=transport)
     prompts = [f"swarm-seed-{index}: reply with one short verified token."
                for index in range(count)]
     completed = set()
@@ -159,7 +159,10 @@ def _live(engine_name, count, workers, out_path, ledger_path=None,
                 stream.write(json.dumps(receipt) + "\n")
     summary = {"mode": "live", "receipts": len(receipts),
                "ok": sum(bool(receipt.get("ok")) for receipt in receipts),
-               "engines": {name: stats["ok"] for name, stats in swarm.stats.items()},
+               "engines": {engine.name: sum(1 for receipt in receipts
+                                            if receipt.get("engine") == engine.name
+                                            and receipt.get("ok"))
+                           for engine in engines},
                "models": {engine.name: engine.model for engine in engines},
                "workers": workers, "elapsed_s": round(elapsed, 3),
                "receipts_per_s": round(len(pending) / elapsed, 4) if elapsed else 0,
@@ -168,6 +171,7 @@ def _live(engine_name, count, workers, out_path, ledger_path=None,
                "resumed": resume, "pending_shards": [i for i in range(count) if i not in completed]}
     print("LIVE_INFERENCE_GATE", json.dumps(summary, sort_keys=True))
     assert summary["ok"] == count, summary
+    return summary
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
