@@ -46,12 +46,12 @@ def verify_receipts(rows):
         previous=digest
     return True
 def evaluate(records):
-    paired={};receipts=[];previous="0"*64
+    paired={};expected_by_task={};receipts=[];previous="0"*64
     counts={arm:Counter() for arm in ("math","words")};drifts={arm:[] for arm in ("math","words")}
     for index,row in enumerate(records):
         task_id,arm=row.get("task_id"),row.get("arm");expected,output=row.get("expected"),row.get("output","")
         if not isinstance(task_id,str) or arm not in counts or not isinstance(expected,dict):raise ValueError(f"invalid_record:{index}")
-        if set(expected)!=set(FIELDS):raise ValueError("expected_fields_must_be:Psi,chi,Q,L,S")
+        if set(expected)!=set(FIELDS):raise ValueError("expected_fields_must_be:Psi,chi,Q,L,S")\n        if isinstance(expected["Q"],bool) or not isinstance(expected["Q"],int):raise ValueError("Q_must_be_integer")\n        if task_id in expected_by_task and expected_by_task[task_id]!=expected:raise ValueError(f"expected_contract_mismatch:{task_id}")\n        expected_by_task[task_id]=expected
         if task_id in paired and arm in paired[task_id]:raise ValueError(f"duplicate_task_arm:{task_id}:{arm}")
         label=classify(output,expected);score=drift_score(expected,output);counts[arm][label]+=1;drifts[arm].append(score["drift"])
         paired.setdefault(task_id,{})[arm]={"label":label,**score}
