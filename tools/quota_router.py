@@ -117,7 +117,13 @@ class Router:
                                     "lane": lane_name, "kind": kind,
                                     "task_ids": [t.task_id for t in chunk]})
         return batches, deferred
-    def dispatch(self, task, prompt, clients=None, now=None):\n        """Dispatch through configured provider APIs; absent keys fail closed."""\n        from provider_clients import clients_from_env, dispatch_with_router\n        configured = clients if clients is not None else clients_from_env()\n        return dispatch_with_router(self, task, prompt, configured, now)\n\n    def handoff(self, goal, branch, head_sha, done, next_steps, deferred, constraints):
+    def dispatch(self, task, prompt, clients=None, now=None):
+        """Dispatch through configured provider APIs; absent keys fail closed."""
+        from provider_clients import clients_from_env, dispatch_with_router
+        configured = clients if clients is not None else clients_from_env()
+        return dispatch_with_router(self, task, prompt, configured, now)
+
+    def handoff(self, goal, branch, head_sha, done, next_steps, deferred, constraints):
         return {"goal": goal, "branch": branch, "head_sha": head_sha, "done": done,
                 "next": next_steps, "deferred_task_ids": [t.task_id for t in deferred],
                 "lanes": {n: {"remaining_fraction": round(l.remaining_fraction, 4),

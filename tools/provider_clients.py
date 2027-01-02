@@ -144,7 +144,8 @@ def clients_from_env(environ=None, transport=None):
 def dispatch_with_router(router, task, prompt, clients, now=None):
     """Try eligible configured providers in route order; 429 opens a lane circuit."""
     now = time.time() if now is None else now
-    from quota_router import ROUTES\n    order = ROUTES.get(task.kind, ["swarm"])
+    from quota_router import ROUTES
+    order = ROUTES.get(task.kind, ["swarm"])
     errors = []
     for name in order:
         lane = router.lanes.get(name)
