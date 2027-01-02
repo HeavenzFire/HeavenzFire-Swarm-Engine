@@ -21,7 +21,9 @@ def classify(output:str,expected:dict)->str:
 def drift_score(expected:dict,output:str)->dict:
     target=set()
     for key,value in expected.items():target.update(invariant_tokens(key));target.update(invariant_tokens(value))
-    observed=invariant_tokens(output);union=target|observed
+    # Assignment punctuation is presentation, not an invariant: expected fields and values
+    # are collected separately, so a rendered "=" must not count as semantic drift.
+    observed=invariant_tokens(output)-{"="};union=target|observed
     missing,extra=sorted(target-observed),sorted(observed-target)
     return {"drift":round((len(missing)+len(extra))/len(union),8) if union else 0.0,"expected_tokens":len(target),"observed_tokens":len(observed),"missing":missing,"extra":extra}
 def _canonical_json(value):return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False)
