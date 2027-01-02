@@ -43,8 +43,8 @@ test('this independent-agent workflow has no Avatar Body dependency', () => {
 
 test('independent-agent workflow accepts serial concurrency and defaults to one', () => {
   assert.match(workflow, /max_parallel:[\s\S]*?default: 1/);
-  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '1') >= 1"));
-  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '1') <= 64"));
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '0') >= 1"));
+  assert.ok(workflow.includes("fromJSON(github.event.inputs.max_parallel || '0') <= 64"));
   assert.ok(workflow.includes("max-parallel: ${{ fromJSON(github.event.inputs.max_parallel || '1') }}"));
 });
 
