@@ -1,0 +1,30 @@
+name: quota-provider-clients
+on:
+  push:
+    branches: [feat/swarm-lane-wiring-20270102]
+    paths:
+      - "tools/provider_clients.py"
+      - "tools/quota_router.py"
+      - "tests/test_provider_clients.py"
+      - "tests/test_quota_router.py"
+      - "docs/quota-resilient-pipeline.md"
+      - ".env.example"
+      - ".github/workflows/quota-provider-clients.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider-client-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python
+        run: python -m compileall -q tools tests
+      - name: Unit tests (fake transport; no API keys)
+        run: python -m unittest discover -s tests -v
+      - name: Existing quota-router smoke gate
+        run: python tools/quota_router.py

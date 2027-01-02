@@ -5,6 +5,43 @@ No quota bypass, credential sharing, account rotation, or ToS evasion: every
 lane is used only through its legitimate account/API, within its published
 limits. When a lane is exhausted, work waits or reroutes; it never circumvents.
 
+## Provider API wiring (lane 2)
+
+`tools/provider_clients.py` supplies real HTTPS clients for:
+- GPT: OpenAI Chat Completions API, `OPENAI_API_KEY`.
+- Gemini: Google Gemini generateContent API, `GEMINI_API_KEY` sent in the
+  `x-goog-api-key` header (never in the URL).
+- Perplexity: Perplexity Chat Completions API, `PERPLEXITY_API_KEY`.
+
+Optional model overrides: `OPENAI_MODEL`, `GEMINI_MODEL`, and
+`PERPLEXITY_MODEL`. Defaults are `gpt-4.1-mini`, `gemini-2.5-flash`,
+and `sonar`. Set keys only in the runtime secret store/environment; never
+commit them, print them, or include them in receipts. `.env.example` lists
+names only. No client is constructed when its key is absent or blank; a task
+with no configured eligible provider is deferred before network access.
+
+The clients accept an injectable transport. Unit tests use a fake transport
+and make zero network calls. Production transport uses TLS HTTPS, finite
+timeouts, provider-specific request formats, and rejects malformed/empty
+responses. Error receipts contain provider/status class, not response bodies,
+authorization headers, or key values.
+
+### Quota and 429 behavior
+
+Dispatch consults the existing lane capability and reserve rules before any
+request. A successful response debits the estimated task cost. HTTP 429 opens
+that lane's circuit until the provider's `Retry-After` (seconds or HTTP date);
+missing/invalid headers use a conservative 60-second cooldown. The failed
+lane is not debited, is skipped for the rest of that dispatch, and the task
+tries only configured eligible alternates. If no alternate succeeds, it is
+deferred. There is no automatic retry loop, key rotation, account switching,
+quota bypass, or paid fallback. A subsequent dispatch may use the lane after
+its cooldown expires, subject to its reserve floor.
+
+GPT, Gemini and Perplexity APIs are billable services depending on account
+and plan. This code does not enable spending or bypass limits. Operators must
+configure legitimate keys and budgets themselves; absent keys remain disabled.
+
 ## Roles
 
 - Muse seats: coordination only. Planning, routing decisions, review,
@@ -26,8 +63,8 @@ limits. When a lane is exhausted, work waits or reroutes; it never circumvents.
 - RED < 20%: reserve. Muse: coordination/review only, no heavy tasks.
   Other lanes: only priority >= 8 tasks, single (unbatched) dispatch.
 - EXHAUSTED 0% or HTTP 429: circuit-break until reset_at / Retry-After.
-  No retry storm: exponential backoff with jitter, max 3 attempts, then defer
-  to the ledger for the next window.
+  No retry storm: bounded retries are not implemented in this API adapter;
+  a 429 causes immediate alternate routing or defer.
 
 Reserve floor is enforced before dispatch: usable = remaining - reserve,
 where reserve = reserve_fraction * quota_total (default 0.20 for Muse,
@@ -41,55 +78,22 @@ rerouted or deferred, never forced.
 | coordinate     | Muse     | GPT         | swarm       |
 | code           | GPT        | Muse*      | swarm       |
 | long_context   | Gemini     | GPT         | swarm       |
-| research       | Perplexity | Gemini      | GPT         |
-| bulk_inference | swarm      | GPT         | Gemini      |
-| review         | Muse     | GPT         | Gemini      |
+| research       | Perplexity | Gemini      | GPT          |
+| bulk_inference | swarm      | GPT         | Gemini       |
+| review         | Muse     | GPT         | Gemini       |
 
 *Muse as alternate only when GREEN; in RED Muse accepts coordinate/review.
 
-## Batching
+## Batching, ledger and handoff
 
-- Coalesce tasks by (kind, lane) into batches (default max 20) before dispatch.
-- Dedupe by payload_sha256: identical payloads dispatch once, receipts fan out.
-- Checkpoint to the ledger after every batch; a crashed seat resumes from the
-  last checkpoint instead of re-spending quota.
-- Idempotency key per task: sha256(kind + payload_sha256). Re-dispatch of a
-  completed key is a no-op returning the stored receipt.
-- Prompt budget: strip context to the handoff packet; never resend full history.
+Existing quota-router batching, payload dedupe, idempotency keys, in-memory
+ledger, and handoff shape remain unchanged. API dispatch is a single-task
+entry point; it does not claim durable receipts or batch-level checkpoints.
+Those require a later integration with the repository's persistent ledger.
 
-## GitHub ledger
+## Validation
 
-Append-only JSONL (ledger/quota-ledger.jsonl in production; prototype emits
-entries in-memory). One entry per routing decision:
-
-    {ts, task_id, kind, lane, decision: dispatch|defer|reroute,
-     est_cost, quota_remaining_before, quota_remaining_after,
-     reserve_fraction, batch_id, idempotency_key, reason}
-
-Actions artifacts hold receipts (see swarm-continuous live-inference jobs:
-100 receipts/engine with latency and throughput). Ledger + receipts make every
-quota spend auditable and replayable without re-running inference.
-
-## Handoff packet
-
-The only context a seat needs to resume (committed to the branch):
-
-    {goal, branch, head_sha, done: [...], next: [...],
-     lanes: {name: {remaining_fraction, state, reset_at}},
-     deferred_task_ids: [...], ledger_tail: [...], constraints: [...]}
-
-## Failure handling
-
-- 429 / quota error: mark lane EXHAUSTED until reset, reroute batch to
-  alternate lane, record in ledger. Stop dispatching to that lane.
-- Timeout/5xx: backoff 2^n * 5s + jitter, max 3, then defer.
-- Empty/invalid output: one repair attempt on swarm, then defer with reason.
-- Any lane failure never blocks coordination: Muse re-plans from the ledger.
-
-## Prototype
-
-tools/quota_router.py implements thresholds, capability routing, batching,
-dedupe, ledger entries, and handoff packets (pure stdlib, no network).
-tests/test_quota_router.py covers reserve enforcement, reroute on exhaustion,
-batching/dedupe, and handoff shape. Wiring real lane clients is a later phase
-and must use each provider's legitimate API/account only.
+Run `python3 -m unittest discover -s tests -v` and
+`python3 tools/quota_router.py`. Provider tests are fake-transport only.
+A separate branch CI workflow runs the Python unit suite and compile check;
+it does not call billable APIs or require secrets.
