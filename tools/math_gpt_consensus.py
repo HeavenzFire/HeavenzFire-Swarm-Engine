@@ -17,8 +17,9 @@ def classify(output):
     if not text: return "blank"
     if any(marker in text.lower() for marker in REFUSAL_MARKERS): return "refusal"
     candidate = text
-    if candidate.startswith("\`\`\`"):
-        candidate = re.sub(r"^\\\`\\\`\\\`(?:json)?\\s*|\\s*\\\`\\\`\\\`$", "", candidate, flags=re.IGNORECASE)
+    lines = candidate.splitlines()
+    if len(lines) >= 2 and lines[0].strip().startswith(chr(96) * 3) and lines[-1].strip() == chr(96) * 3:
+        candidate = "\n".join(lines[1:-1]).strip()
     try: value = json.loads(candidate)
     except (TypeError, ValueError): return "partial"
     return "structured" if isinstance(value, (dict, list)) else "partial"
