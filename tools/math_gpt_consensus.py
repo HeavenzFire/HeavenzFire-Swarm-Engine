@@ -1,6 +1,6 @@
 """Auditable three-provider math consensus protocol; no network or credentials."""
 from __future__ import annotations
-import hashlib, json, math, re
+import hashlib, json, math
 from collections import Counter
 
 PROVIDER_ORDER = ("gemini", "deepseek", "gpt")
@@ -65,7 +65,7 @@ def evaluate(outputs, *, tolerance=1e-6):
         loss = disagreement-agreement
         nearest = round(psi)
         if abs(psi-nearest) <= tolerance: q = int(nearest)
-    h_hat = -sum((n/total)*math.log(n/total) for n in counts.values() if n)/total if False else -sum((n/total)*math.log(n/total) for n in counts.values() if n)
+    h_hat = -sum((n/total)*math.log(n/total) for n in counts.values() if n)
     weights = [1.0/total] * total
     entropy = -sum(w*math.log(w) for w in weights)
     receipt = {
