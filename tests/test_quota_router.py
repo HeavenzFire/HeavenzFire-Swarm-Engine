@@ -61,9 +61,6 @@ class QuotaRouterTests(unittest.TestCase):
         self.assertEqual(packet["deferred_task_ids"], ["d1"])
         self.assertEqual(packet["constraints"], ["no merge", "no bypass"])
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_amber_defers_routine_work_when_no_green_alternate_exists(self):
         lanes = default_lanes()
         for name in ("swarm", "gpt", "gemini"):
@@ -116,7 +113,11 @@ if __name__ == "__main__":
         assignments = [("gpt", task, "green") for task in tasks[:5]]
         assignments += [("gpt", task, "amber") for task in tasks[5:]]
         batches = scheduler.build(assignments)
-        self.assertEqual([len(batch["task_ids"]) for batch in batches], [4, 1, 2, 1])
+        self.assertEqual([len(batch["task_ids"]) for batch in batches], [2, 1, 4, 1])
         self.assertEqual([batch["quota_state"] for batch in batches], ["amber", "amber", "green", "green"])
         self.assertEqual({batch["max_batch"] for batch in batches if batch["quota_state"] == "green"}, {4})
         self.assertEqual({batch["max_batch"] for batch in batches if batch["quota_state"] == "amber"}, {2})
+
+
+if __name__ == "__main__":
+    unittest.main()
