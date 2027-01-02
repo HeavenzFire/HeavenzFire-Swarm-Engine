@@ -1,0 +1,34 @@
+name: quota-dashboard
+on:
+  push:
+    branches: [feat/quota-dashboard-20270102]
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/quota_dashboard.py"
+      - "tests/test_quota_dashboard.py"
+      - "docs/quota-dashboard.md"
+      - ".github/workflows/quota-dashboard.yml"
+permissions:
+  contents: read
+concurrency:
+  group: quota-dashboard-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dashboard-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python dashboard unit tests
+        run: python3 -m unittest discover -s tests -p 'test_quota_dashboard.py' -v
+      - name: Existing quota router regression tests
+        run: python3 -m unittest discover -s tests -p 'test_quota_router.py' -v
+      - name: CLI output smoke test
+        run: |
+          tmp="$(mktemp -d)"
+          printf '%s\n' '{"lane":"swarm","decision":"dispatch","est_cost":1}' > "$tmp/ledger.jsonl"
+          printf '%s\n' '{"engine":"fixture","ok":true,"latency_s":1,"chars":8,"paid_usd":0}' > "$tmp/receipts.jsonl"
+          python3 tools/quota_dashboard.py --ledger "$tmp/ledger.jsonl" --receipts "$tmp/receipts.jsonl" --json-out "$tmp/report.json" --markdown-out "$tmp/report.md"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['ledger']['entries']==1 and d['receipts']['ok']==1" "$tmp/report.json"
+          grep -q '## Routing ledger' "$tmp/report.md"
