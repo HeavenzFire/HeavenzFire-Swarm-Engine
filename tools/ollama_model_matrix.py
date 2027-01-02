@@ -116,6 +116,7 @@ def measure(host: str, pull_missing: bool = True) -> list[dict[str, Any]]:
             result["cache_size_bytes"] = found.get("size")
             result["digest_after"] = found.get("digest")
             result["status"] = "pulled"
+            before = after
         else:
             result["digest_after"] = result["digest_before"]
             result["status"] = "cached"
