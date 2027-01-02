@@ -1,6 +1,5 @@
 name: swarm-continuous
-# Bounded: weekly schedule (active only if merged to default branch), manual, branch push.
-# Zero paid/Gemma/secrets. 100-gate verifier stops at first failure.
+# Bounded weekly/manual/branch. Zero paid/secrets; local Gemma/Qwen/Llama only, no paid fallback.
 on:
   workflow_dispatch:
   push:
@@ -19,7 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 100 gate perfect first
-        run: python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
+        run: |
+          python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
+          python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
