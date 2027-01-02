@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: glyph-geometry-\${{ github.ref }}
+  group: glyph-geometry
   cancel-in-progress: true
 jobs:
   geometry-tests:
