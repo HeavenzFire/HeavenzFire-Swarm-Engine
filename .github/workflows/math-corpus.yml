@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - name: Validate corpus and receipt contract
         run: |
-          python -m unittest tests.test_math_corpus -v
+          python -m unittest discover -s tests -p 'test_math_corpus.py' -v
           python -m experiments.math_corpus --receipts math-corpus-receipts.jsonl --summary math-corpus-summary.json
       - name: Publish deterministic receipts
         if: always()
