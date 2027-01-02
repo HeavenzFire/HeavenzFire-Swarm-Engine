@@ -144,29 +144,25 @@ def selftest_100():
     }, sort_keys=True))
     return 0
 
+def _run_batch(engines, prompts, workers):
+    swarm = Swarm(engines=engines)
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = [
+            executor.submit(swarm.infer, prompt, i, engines[i % len(engines)])
+            for i, prompt in enumerate(prompts)
+        ]
+        receipts = sorted((future.result() for future in as_completed(futures)),
+                          key=lambda receipt: receipt["shard"])
+    return swarm, receipts, time.perf_counter() - started
+
 def _live(engine_name, count, workers, num_predict, out_path):
     engines = [e for e in default_engines() if not engine_name or e.name == engine_name]
     if not engines:
         raise ValueError(f"unknown engine: {engine_name}")
     configured = [replace(e, num_predict=num_predict) for e in engines]
-    swarm = Swarm(engines=configured)
-    prompts = [
-        f"swarm-seed-{i}: reply with one short verified token."
-        for i in range(count)
-    ]
-    started = time.perf_counter()
-    receipts = []
-    # Single-engine live runs are used by the workflow matrix. For a multi-engine
-    # run, shards are round-robin assigned as before.
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = [
-            executor.submit(swarm.infer, prompt, i,
-                            configured[i % len(configured)])
-            for i, prompt in enumerate(prompts)
-        ]
-        receipts = sorted((future.result() for future in as_completed(futures)),
-                          key=lambda receipt: receipt["shard"])
-    elapsed = time.perf_counter() - started
+    prompts = [f"swarm-seed-{i}: reply with one short verified token." for i in range(count)]
+    swarm, receipts, elapsed = _run_batch(configured, prompts, workers)
     for receipt in receipts:
         receipt["workers_config"] = workers
         receipt["batch_elapsed_s"] = round(elapsed, 6)
@@ -195,26 +191,22 @@ def _benchmark_sweep(engine_name, count, out_path):
     all_receipts, summaries = [], []
     for workers in worker_values:
         for num_predict in predict_values:
-            receipt_path = None
-            summary = _live(engine_name, count, workers, num_predict, receipt_path)
-            summaries.append(summary)
-            # The summary is useful for comparing configurations, but retain
-            # per-request receipts with the exact tested settings as well.
             configured = [
                 replace(e, num_predict=num_predict)
                 for e in default_engines() if e.name == engine_name
             ]
-            swarm = Swarm(engines=configured)
+            if not configured:
+                raise ValueError(f"unknown engine: {engine_name}")
             prompts = [f"throughput-{i}: return one short token." for i in range(count)]
-            started = time.perf_counter()
-            with ThreadPoolExecutor(max_workers=workers) as executor:
-                futures = [
-                    executor.submit(swarm.infer, prompt, i, configured[0])
-                    for i, prompt in enumerate(prompts)
-                ]
-                receipts = sorted((f.result() for f in as_completed(futures)),
-                                  key=lambda receipt: receipt["shard"])
-            elapsed = time.perf_counter() - started
+            swarm, receipts, elapsed = _run_batch(configured, prompts, workers)
+            summary = summarize(receipts, workers, num_predict)
+            summary.update({
+                "mode": "live", "engine": engine_name,
+                "model": configured[0].model, "elapsed_s": round(elapsed, 6),
+                "receipts_per_s": round(len(receipts) / elapsed, 6) if elapsed else 0,
+                "paid_usd": 0,
+            })
+            summaries.append(summary)
             for receipt in receipts:
                 receipt["workers_config"] = workers
                 receipt["batch_elapsed_s"] = round(elapsed, 6)
