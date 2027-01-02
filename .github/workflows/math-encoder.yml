@@ -1,0 +1,30 @@
+name: Math encoder
+
+on:
+  push:
+    branches: [feat/math-encoder-20270102]
+    paths:
+      - 'math-encoder/**'
+      - 'tests/math-encoder.test.mjs'
+      - 'docs/math-encoder.md'
+      - '.github/workflows/math-encoder.yml'
+  pull_request:
+    paths:
+      - 'math-encoder/**'
+      - 'tests/math-encoder.test.mjs'
+      - 'docs/math-encoder.md'
+      - '.github/workflows/math-encoder.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/math-encoder.test.mjs
