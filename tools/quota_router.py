@@ -201,7 +201,7 @@ if __name__ == "__main__":
     completed_keys = set(router._resume_idempotency_keys)
     tasks = [task for task in tasks if task.idempotency_key not in completed_keys]
     batches, deferred = router.route(tasks)
-    assert not deferred and sum(len(b["task_ids"]) for b in batches) == 102
+    assert not deferred and sum(len(b["task_ids"]) for b in batches) == len(tasks)
     verified_count = len(router.ledger)
     print("QUOTA_ROUTER_GATE", json.dumps({
         "batches": len(batches), "deferred": len(deferred),
