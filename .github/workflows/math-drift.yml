@@ -1,0 +1,24 @@
+name: math-drift
+on:
+  push:
+    branches: [feat/math-drift-20270102]
+    paths: ["tools/math_drift.py","tests/test_math_drift.py","docs/math-drift-measurement.md",".github/workflows/math-drift.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["tools/math_drift.py","tests/test_math_drift.py","docs/math-drift-measurement.md",".github/workflows/math-drift.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: math-drift-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run math drift tests
+        run: python3 -m unittest discover -s tests -p 'test_math_drift.py' -v
