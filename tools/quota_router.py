@@ -150,7 +150,10 @@ class Router:
             write_checkpoint(self.checkpoint_path, self.ledger_path, {
                 "routed_task_ids": [t.task_id for _, t in assigned],
                 "deferred_task_ids": [t.task_id for t in deferred],
-                "idempotency_keys": sorted(seen),
+                "idempotency_keys": sorted(set(
+                    self._resume_idempotency_keys + list(seen)
+                )),
+                "lane_quota_used": {name: lane.quota_used for name, lane in self.lanes.items()},
             })
         return batches, deferred
 
@@ -162,17 +165,25 @@ if __name__ == "__main__":
     parser.add_argument("--resume", action="store_true",
                         help="verify and load the latest checkpoint before routing")
     args = parser.parse_args()
+    resume_state = {}
     if args.resume:
         checkpoint = load_checkpoint(args.checkpoint_path, args.ledger_path)
+        resume_state = checkpoint["state"]
         print("QUOTA_RESUME", json.dumps({
             "ledger_head_hash": checkpoint["ledger_head_hash"],
             "ledger_records": checkpoint["ledger_records"],
-            "state": checkpoint["state"],
+            "state": resume_state,
         }, sort_keys=True))
     router = Router(ledger_path=args.ledger_path, checkpoint_path=args.checkpoint_path)
+    for name, used in resume_state.get("lane_quota_used", {}).items():
+        if name in router.lanes:
+            router.lanes[name].quota_used = float(used)
+    router._resume_idempotency_keys = resume_state.get("idempotency_keys", [])
     tasks = [Task(f"t{i}", "bulk_inference", 1, 5, f"seed-{i}") for i in range(100)]
     tasks += [Task("plan", "coordinate", 2, 9, "plan"),
               Task("find", "research", 3, 6, "find")]
+    completed_keys = set(router._resume_idempotency_keys)
+    tasks = [task for task in tasks if task.idempotency_key not in completed_keys]
     batches, deferred = router.route(tasks)
     assert not deferred and sum(len(b["task_ids"]) for b in batches) == 102
     verified_count = len(router.ledger)
