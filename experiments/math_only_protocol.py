@@ -107,8 +107,7 @@ def classify_output(text):
         return "other"
 
 
-def evaluate_outputs(records):
-    """Aggregate records without retaining or returning model response bodies."""
+def _summarize(records):
     counts = {name: 0 for name in ("structured", "blank", "refusal", "other")}
     for record in records:
         if not isinstance(record, dict):
@@ -118,3 +117,21 @@ def evaluate_outputs(records):
     rates = {name + "_rate": (count / attempted if attempted else 0.0)
              for name, count in counts.items()}
     return {"attempted": attempted, **counts, **rates}
+
+
+def evaluate_outputs(records):
+    """Aggregate all responses and, when supplied, separate baseline/MOP variants."""
+    materialized = list(records)
+    summary = _summarize(materialized)
+    variants = {}
+    for record in materialized:
+        if not isinstance(record, dict):
+            raise TypeError("each receipt must be an object")
+        variant = record.get("variant")
+        if variant is not None:
+            variants.setdefault(str(variant), []).append(record)
+    if variants:
+        summary["by_variant"] = {
+            name: _summarize(rows) for name, rows in sorted(variants.items())
+        }
+    return summary
