@@ -4,6 +4,8 @@ import re
 _ENVELOPE = "P := <S,I,O,C>"
 _PREFIXES = ("S :=", "I :=", "O :=", "C :=")
 _ALLOWED = re.compile(r"^[A-Za-z0-9_.,;:()<>|=+*/^!?&% \[\]-]+$")
+_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\.[0-9]+)?|!=|<=|>=|->|:=|=>|[(){}\[\],<>|=+*/^!?&%-]")
+_WORD_OPERATORS = {"in", "and", "or", "not", "union"}
 _REFUSAL_MARKERS = (
     "i cannot help", "i can't help", "i cannot comply", "i'm unable to",
     "i am unable to", "cannot assist with", "i can't assist",
@@ -44,7 +46,23 @@ def _validate_expression(expression):
         raise ValueError("expression contains a non-wire character")
     if any(token in expression for token in ("#", '"', "'", "`")):
         raise ValueError("comments and quoted prose are not permitted")
+    tokens = list(_TOKEN.finditer(expression))
+    if not tokens:
+        raise ValueError("expression has no tokens")
+    cursor = 0
+    for match in tokens:
+        if expression[cursor:match.start()].strip():
+            raise ValueError("expression contains an invalid token")
+        cursor = match.end()
+    if expression[cursor:].strip():
+        raise ValueError("expression contains an invalid token")
+    for left, right in zip(tokens, tokens[1:]):
+        gap = expression[left.end():right.start()]
+        if gap and left.group(0).isidentifier() and right.group(0).isidentifier():
+            if left.group(0) not in _WORD_OPERATORS and right.group(0) not in _WORD_OPERATORS:
+                raise ValueError("adjacent identifiers require an operator")
     _split_top_level(expression)
+    return expression
     return expression
 
 
