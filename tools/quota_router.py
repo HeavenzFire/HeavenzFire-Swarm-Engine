@@ -151,7 +151,7 @@ class Router:
                 "routed_task_ids": [t.task_id for _, t in assigned],
                 "deferred_task_ids": [t.task_id for t in deferred],
                 "idempotency_keys": sorted(set(
-                    self._resume_idempotency_keys + list(seen)
+                    getattr(self, "_resume_idempotency_keys", []) + list(seen)
                 )),
                 "lane_quota_used": {name: lane.quota_used for name, lane in self.lanes.items()},
             })
