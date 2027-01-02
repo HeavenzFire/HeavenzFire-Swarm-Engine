@@ -87,6 +87,8 @@ class QuotaRouterTests(unittest.TestCase):
     def test_red_urgent_work_is_singleton_and_routine_work_defers(self):
         lanes = default_lanes()
         lanes["swarm"].quota_used = 85000
+        lanes["gpt"].quota_used = 850
+        lanes["gemini"].quota_used = 850
         router = Router(lanes)
         tasks = [
             Task("urgent-a", "bulk_inference", 1, 8, "urgent-a"),
