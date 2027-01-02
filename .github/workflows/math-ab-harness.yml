@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: math-ab-harness-\${{ github.ref }}
+  group: math-ab-harness
   cancel-in-progress: true
 jobs:
   test:
