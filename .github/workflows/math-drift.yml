@@ -2,10 +2,10 @@ name: math-drift
 on:
   push:
     branches: [feat/math-drift-20270102, feat/math-live-ab-20270102]
-    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md",".github/workflows/math-drift.yml"]
+    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tools/math_corpus_ab.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","tests/test_math_corpus_ab.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md","docs/math-corpus-live-ab.md","data/math-corpus-v1.jsonl",".github/workflows/math-drift.yml"]
   pull_request:
     branches: [main]
-    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md",".github/workflows/math-drift.yml"]
+    paths: ["tools/math_drift.py","tools/math_ab_inference.py","tools/math_corpus_ab.py","tests/test_math_drift.py","tests/test_math_ab_inference.py","tests/test_math_corpus_ab.py","docs/math-drift-measurement.md","docs/math-ab-live-inference.md","docs/math-corpus-live-ab.md","data/math-corpus-v1.jsonl",".github/workflows/math-drift.yml"]
 permissions:
   contents: read
 concurrency:
@@ -24,3 +24,4 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p 'test_math_drift.py' -v
           python3 -m unittest discover -s tests -p 'test_math_ab_inference.py' -v
+          python3 -m unittest discover -s tests -p 'test_math_corpus_ab.py' -v
