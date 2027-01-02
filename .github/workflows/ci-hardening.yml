@@ -1,0 +1,36 @@
+name: CI hardening
+
+on:
+  push:
+    branches: [fix/ci-hardening-20270102]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-hardening-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5, Node 24
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6, Node 24
+        with:
+          node-version: '24'
+      - name: Python deterministic gates
+        run: |
+          python3 tools/swarm_verifier.py
+          python3 tools/inference_swarm.py
+          python3 tools/quota_router.py
+          python3 -m unittest discover -s tests -v
+      - name: Node deterministic contracts
+        run: |
+          node --test scripts/*.test.mjs
+          node --experimental-strip-types --test src/engine/*.test.ts
+          node --test research-engine/core/*.test.mjs research-engine/verifier/*.test.mjs

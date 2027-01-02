@@ -24,15 +24,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Run deterministic exact and scaling estimator tests
         run: python -m unittest discover -s research-engine/iqp-anticoncentration-v1/tests -v
       - name: Upload definition audit receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: iqp-anticoncentration-definition-audit-${{ github.run_id }}
           path: research-engine/iqp-anticoncentration-v1/definition-audit-receipt.json

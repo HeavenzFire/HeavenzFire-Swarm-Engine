@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: 100 gate perfect first
         run: |
           python3 tools/swarm_verifier.py | tee swarm-receipt.jsonl
           python3 tools/inference_swarm.py | tee -a swarm-receipt.jsonl && python3 tools/quota_router.py | tee -a swarm-receipt.jsonl && python3 -m unittest discover -s tests -v
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: swarm-receipt
@@ -45,7 +45,7 @@ jobs:
       SWARM_LLAMA_MODEL: ${{ matrix.model }}
       OLLAMA_NUM_PARALLEL: '4'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install and start local Ollama (free, loopback only)
         run: |
           host=ollama; curl -fsSL $host.com/install.sh | sh
@@ -58,7 +58,7 @@ jobs:
         run: |
           python3 tools/inference_swarm.py --live --engine ${{ matrix.engine }} --count 100 --workers 4 --out inference-${{ matrix.engine }}-receipts.jsonl | tee inference-${{ matrix.engine }}-summary.log
           cat inference-${{ matrix.engine }}-summary.log >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: inference-${{ matrix.engine }}-receipts

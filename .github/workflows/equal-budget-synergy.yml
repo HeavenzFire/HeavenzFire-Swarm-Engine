@@ -23,8 +23,8 @@ jobs:
       OLLAMA_KEEP_ALIVE: 5m
       EVIDENCE_DIR: equal-budget-evidence
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
       - name: Run deterministic tests before inference
@@ -48,7 +48,7 @@ jobs:
         run: node scripts/equal-budget-synergy.mjs
       - name: Upload raw receipts and results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: heavenzfire-equal-budget-synergy
           path: equal-budget-evidence/

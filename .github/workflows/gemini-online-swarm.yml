@@ -77,11 +77,12 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       matrix: ${{ steps.matrix.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
       - name: Run offline quota-runner tests before dispatch
@@ -134,8 +135,8 @@ jobs:
       max-parallel: ${{ inputs.max_parallel }}
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
       - name: Enforce exact RPD reservation before credential access
@@ -190,7 +191,7 @@ jobs:
         run: node UnifiedField/OnlineSwarm/gemini-canary-runner.mjs
       - name: Upload WAL, DLQ and measured receipts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: gemini-online-swarm-${{ github.run_id }}-shard-${{ matrix.shard }}
           path: gemini-evidence/
@@ -200,5 +201,6 @@ jobs:
   dispatch-denied:
     if: ${{ inputs.approve_live_inference != true || inputs.confirm_free_tier_no_billing != true || inputs.confirm_project_quota_limits != true || inputs.authorize_main_branch != true || github.ref != 'refs/heads/main' || inputs.total_rpm <= 0 || inputs.total_tpm <= 0 || inputs.total_rpd <= inputs.tasks_per_shard || inputs.budget_usd <= 0 }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - run: 'echo "FAIL-CLOSED: main authorization, free-tier confirmation, project caps and explicit inference approval are all required. No Gemini requests were sent."'

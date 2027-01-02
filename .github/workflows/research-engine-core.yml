@@ -13,17 +13,21 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   core-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout exact branch revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
       - name: Run research core and proof-loop tests
@@ -31,7 +35,7 @@ jobs:
         env:
           HF_PROOF_ARTIFACT_DIR: research-engine-proof
       - name: Preserve deliberate fault-injection discrepancy
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: research-engine-proof-loop
           path: research-engine-proof/discrepancy.json
