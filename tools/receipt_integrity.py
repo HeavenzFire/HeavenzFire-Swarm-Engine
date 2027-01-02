@@ -36,6 +36,13 @@ def canonical_bytes(record: dict[str, Any]) -> bytes:
 
 
 def infer_type(record: dict[str, Any], tag: str | None = None) -> str:
+    declared = record.get("record_type")
+    supported = {"verifier_gate", "verifier_summary", "inference_receipt",
+                 "inference_summary", "quota_summary"}
+    if declared is not None:
+        if declared not in supported:
+            raise ReceiptError(f"unsupported declared record_type {declared!r}")
+        return declared
     if tag in TAGS:
         return TAGS[tag]
     if "summary" in record:
